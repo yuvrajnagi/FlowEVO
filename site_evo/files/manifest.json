@@ -1,0 +1,312 @@
+{
+  "version": "1.0.0",
+  "target": "TI-84 Evo",
+  "format": "8xpy2+py",
+  "evo_type": 15,
+  "max_payload_bytes": 65535,
+  "ram_budget_bytes": 524288,
+  "archive_budget_bytes": 3145728,
+  "transport": {
+    "protocol": "webserial-kermit",
+    "usb_vendor_id": "0x0451",
+    "usb_product_id": "0xE018",
+    "baud_rate": 115200,
+    "connect_evo_url": "https://connectevo.ti.com/"
+  },
+  "bundles": {
+    "core_py_zip": {
+      "file": "FlowEvo-Core-py.zip",
+      "size": 126835,
+      "count": 17
+    },
+    "full_py_zip": {
+      "file": "FlowEvo-Full-py.zip",
+      "size": 167704,
+      "count": 21
+    },
+    "core_8xpy2_zip": {
+      "file": "FlowEvo-Core-8xpy2.zip",
+      "size": 128797,
+      "count": 17
+    },
+    "full_8xpy2_zip": {
+      "file": "FlowEvo-Full-8xpy2.zip",
+      "size": 170163,
+      "count": 21
+    }
+  },
+  "totals": {
+    "core_8xpy2_bytes": 380895,
+    "core_payload_bytes": 379660,
+    "core_py_bytes": 379255,
+    "core_raw_py_bytes": 592718,
+    "packs_8xpy2_bytes": 133462,
+    "packs_payload_bytes": 133170,
+    "packs_py_bytes": 133074,
+    "packs_raw_py_bytes": 230658,
+    "full_8xpy2_bytes": 514357,
+    "full_payload_bytes": 512830,
+    "full_py_bytes": 512329,
+    "full_raw_py_bytes": 823376
+  },
+  "core": [
+    {
+      "id": "flowevo",
+      "varname": "FLOWEVO",
+      "file": "8xpy2/FLOWEVO.8xpy2",
+      "py_file": "py/FLOWEVO.py",
+      "size_8xpy2": 25646,
+      "size_payload": 25571,
+      "size_py": 25546,
+      "size_raw_py": 46520,
+      "checksum": "8e70",
+      "desc": "Main FlowEvo app shell, overlay memory manager, and 2D console"
+    },
+    {
+      "id": "feui",
+      "varname": "FEUI",
+      "file": "8xpy2/FEUI.8xpy2",
+      "py_file": "py/FEUI.py",
+      "size_8xpy2": 22749,
+      "size_payload": 22680,
+      "size_py": 22658,
+      "size_raw_py": 37731,
+      "checksum": "f5a5",
+      "desc": "320x240 graphics (ti_draw + ti_plotlib fallback), packed fonts & 9 lazy themes"
+    },
+    {
+      "id": "fe2d",
+      "varname": "FE2D",
+      "file": "8xpy2/FE2D.8xpy2",
+      "py_file": "py/FE2D.py",
+      "size_8xpy2": 15144,
+      "size_payload": 15075,
+      "size_py": 15053,
+      "size_raw_py": 28447,
+      "checksum": "c560",
+      "desc": "2D textbook math typesetter and renderer (lazy-loaded by feui)"
+    },
+    {
+      "id": "feedit",
+      "varname": "FEEDIT",
+      "file": "8xpy2/FEEDIT.8xpy2",
+      "py_file": "py/FEEDIT.py",
+      "size_8xpy2": 25867,
+      "size_payload": 25794,
+      "size_py": 25770,
+      "size_raw_py": 48085,
+      "checksum": "e113",
+      "desc": "Live 2D textbook math input editor, template boxes, and packed hints"
+    },
+    {
+      "id": "fecore",
+      "varname": "FECORE",
+      "file": "8xpy2/FECORE.8xpy2",
+      "py_file": "py/FECORE.py",
+      "size_8xpy2": 27537,
+      "size_payload": 27464,
+      "size_py": 27440,
+      "size_raw_py": 38338,
+      "checksum": "1f84",
+      "desc": "Symbolic AST, exact rational/radical math, and canonical constructors"
+    },
+    {
+      "id": "feparse",
+      "varname": "FEPARSE",
+      "file": "8xpy2/FEPARSE.8xpy2",
+      "py_file": "py/FEPARSE.py",
+      "size_8xpy2": 27790,
+      "size_payload": 27715,
+      "size_py": 27690,
+      "size_raw_py": 40835,
+      "checksum": "feb5",
+      "desc": "Expression lexer/parser, to_str/to_2d formatters, numeric eval, and poly utils"
+    },
+    {
+      "id": "fecas",
+      "varname": "FECAS",
+      "file": "8xpy2/FECAS.8xpy2",
+      "py_file": "py/FECAS.py",
+      "size_8xpy2": 15741,
+      "size_payload": 15670,
+      "size_py": 15647,
+      "size_raw_py": 21020,
+      "checksum": "e5f0",
+      "desc": "Thin CAS router, alternate forms, and lazy per-command pack loader"
+    },
+    {
+      "id": "fealg",
+      "varname": "FEALG",
+      "file": "8xpy2/FEALG.8xpy2",
+      "py_file": "py/FEALG.py",
+      "size_8xpy2": 25215,
+      "size_payload": 25144,
+      "size_py": 25121,
+      "size_raw_py": 35861,
+      "checksum": "ff9f",
+      "desc": "Algebra CAS engine: expand, simplify, factor, partfrac, solve, systems, ineq"
+    },
+    {
+      "id": "fecalc",
+      "varname": "FECALC",
+      "file": "8xpy2/FECALC.8xpy2",
+      "py_file": "py/FECALC.py",
+      "size_8xpy2": 24516,
+      "size_payload": 24443,
+      "size_py": 24419,
+      "size_raw_py": 34084,
+      "checksum": "7cf3",
+      "desc": "Calculus CAS engine: diff, integrals, limits, sums, Taylor, and Riemann"
+    },
+    {
+      "id": "festep",
+      "varname": "FESTEP",
+      "file": "8xpy2/FESTEP.8xpy2",
+      "py_file": "py/FESTEP.py",
+      "size_8xpy2": 15302,
+      "size_payload": 15229,
+      "size_py": 15205,
+      "size_raw_py": 22589,
+      "checksum": "31cf",
+      "desc": "Step-by-step solver router and shared polynomial/exact utilities"
+    },
+    {
+      "id": "festalg",
+      "varname": "FESTALG",
+      "file": "8xpy2/FESTALG.8xpy2",
+      "py_file": "py/FESTALG.py",
+      "size_8xpy2": 25206,
+      "size_payload": 25131,
+      "size_py": 25106,
+      "size_raw_py": 38174,
+      "checksum": "f0cf",
+      "desc": "Factoring, polynomial division, equation, system, and inequality steps"
+    },
+    {
+      "id": "festcal",
+      "varname": "FESTCAL",
+      "file": "8xpy2/FESTCAL.8xpy2",
+      "py_file": "py/FESTCAL.py",
+      "size_8xpy2": 21901,
+      "size_payload": 21826,
+      "size_py": 21801,
+      "size_raw_py": 31918,
+      "checksum": "f0af",
+      "desc": "Derivative, integral, limit, sum, and Taylor step solvers"
+    },
+    {
+      "id": "fegrph",
+      "varname": "FEGRPH",
+      "file": "8xpy2/FEGRPH.8xpy2",
+      "py_file": "py/FEGRPH.py",
+      "size_8xpy2": 25459,
+      "size_payload": 25386,
+      "size_py": 25362,
+      "size_raw_py": 44814,
+      "checksum": "7c95",
+      "desc": "Core interactive 320x240 graph screen (decoupled from CAS)"
+    },
+    {
+      "id": "fegrx",
+      "varname": "FEGRX",
+      "file": "8xpy2/FEGRX.8xpy2",
+      "py_file": "py/FEGRX.py",
+      "size_8xpy2": 21582,
+      "size_payload": 21511,
+      "size_py": 21488,
+      "size_raw_py": 33450,
+      "checksum": "c04e",
+      "desc": "Extended graph modes, key points, area/minmax, table, and overlays"
+    },
+    {
+      "id": "feapps",
+      "varname": "FEAPPS",
+      "file": "8xpy2/FEAPPS.8xpy2",
+      "py_file": "py/FEAPPS.py",
+      "size_8xpy2": 24646,
+      "size_payload": 24573,
+      "size_py": 24549,
+      "size_raw_py": 35730,
+      "checksum": "fb36",
+      "desc": "Lightweight overlays: F1-F5 popovers, History, Catalog, Themes, and Mode"
+    },
+    {
+      "id": "feappc",
+      "varname": "FEAPPC",
+      "file": "8xpy2/FEAPPC.8xpy2",
+      "py_file": "py/FEAPPC.py",
+      "size_8xpy2": 18896,
+      "size_payload": 18823,
+      "size_py": 18799,
+      "size_raw_py": 28139,
+      "checksum": "625a",
+      "desc": "Steps viewer, Calculus Applications forms, and Analyze screen"
+    },
+    {
+      "id": "feappp",
+      "varname": "FEAPPP",
+      "file": "8xpy2/FEAPPP.8xpy2",
+      "py_file": "py/FEAPPP.py",
+      "size_8xpy2": 17698,
+      "size_payload": 17625,
+      "size_py": 17601,
+      "size_raw_py": 26983,
+      "checksum": "ca1a",
+      "desc": "Statistics and Probability screens (lazy-loaded on demand)"
+    }
+  ],
+  "packs": [
+    {
+      "id": "series",
+      "name": "Series and sequences",
+      "varname": "FEPKSR",
+      "file": "8xpy2/FEPKSR.8xpy2",
+      "py_file": "py/FEPKSR.py",
+      "size_8xpy2": 31062,
+      "size_payload": 30989,
+      "size_py": 30965,
+      "size_raw_py": 52668,
+      "checksum": "a8f7",
+      "desc": "Convergence tests, interval of convergence, Taylor sigma forms, and sequences"
+    },
+    {
+      "id": "vectors",
+      "name": "Vectors, lines and curves",
+      "varname": "FEPKVC",
+      "file": "8xpy2/FEPKVC.8xpy2",
+      "py_file": "py/FEPKVC.py",
+      "size_8xpy2": 30641,
+      "size_payload": 30568,
+      "size_py": 30544,
+      "size_raw_py": 49081,
+      "checksum": "41c8",
+      "desc": "Dot/cross products, projections, 3D lines/planes, space curves, arc length, and gradients"
+    },
+    {
+      "id": "diffeq",
+      "name": "Differential equations",
+      "varname": "FEPKDE",
+      "file": "8xpy2/FEPKDE.8xpy2",
+      "py_file": "py/FEPKDE.py",
+      "size_8xpy2": 29409,
+      "size_payload": 29336,
+      "size_py": 29312,
+      "size_raw_py": 56002,
+      "checksum": "817e",
+      "desc": "Separable, 1st-order linear, 2nd-order constant-coefficient ODEs, IVPs, and slope fields"
+    },
+    {
+      "id": "stats",
+      "name": "Statistics, probability & analyze",
+      "varname": "FEPKST",
+      "file": "8xpy2/FEPKST.8xpy2",
+      "py_file": "py/FEPKST.py",
+      "size_8xpy2": 42350,
+      "size_payload": 42277,
+      "size_py": 42253,
+      "size_raw_py": 72907,
+      "checksum": "e879",
+      "desc": "analyze(f) curve study, 5-number summary, regressions, and Normal/t/Chi2/Binomial/Poisson"
+    }
+  ]
+}

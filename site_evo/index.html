@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowEvo — Calculus on your TI-84 Evo</title>
+<meta name="description" content="FlowEvo brings FlowCE's 2D textbook math editor, symbolic CAS, step-by-step calculus and algebra solver, graphing, applications, and modular packs natively to stock TI-Python on the TI-84 Evo — no jailbreak and no memory wipe.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=STIX+Two+Text:ital,wght@0,400;0,500;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="wordmark" href="#"><img src="icon.svg" alt="" width="28" height="28">Flow<span>Evo</span></a>
+    <nav aria-label="Primary">
+      <a href="#why-evo">Why no jailbreak</a>
+      <a href="#install">Install</a>
+      <a href="#features">Features</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="hero wrap">
+  <div class="hero-text">
+    <a class="pill" href="#install">FlowEvo <span id="version-tag">1.0.0</span> &middot; Native TI-Python for TI-84 Evo</a>
+    <h1><span class="wordmark big">Flow<span>Evo</span></span></h1>
+    <p class="lead">Calculus on your TI-84 Evo.</p>
+    <p>Type math the way it looks. Get exact answers the way your textbook writes them, and every step to get there — running natively in stock TI-Python on the TI-84 Evo's 156&nbsp;MHz ARM processor.</p>
+    <div class="trust-row" aria-label="Key highlights">
+      <span class="trust-chip"><span class="chk" aria-hidden="true">&#10003;</span> No jailbreak</span>
+      <span class="trust-chip"><span class="chk" aria-hidden="true">&#10003;</span> No memory wipe</span>
+      <span class="trust-chip"><span class="chk" aria-hidden="true">&#10003;</span> TI Connect Evo &amp; USB-C WebSerial</span>
+    </div>
+    <div class="cta">
+      <a class="btn primary" href="#install">Install via USB-C</a>
+      <a class="btn" href="#download-panel">Download for TI Connect Evo</a>
+      <a class="btn" href="#features">Features</a>
+    </div>
+    <p class="fine">Free and open source (GPL-3.0). Built for TI-84 Evo (OS 7.0 &amp; 7.1+). Your existing apps and files stay untouched.</p>
+  </div>
+
+  <figure class="evo-preview" aria-label="FlowEvo screen preview on TI-84 Evo">
+    <div class="evo-bezel">
+      <div class="evo-bezel-top">
+        <span>TI-84 Evo &middot; 320&times;240</span>
+        <button type="button" class="evo-theme-btn" id="hero-theme-toggle" aria-pressed="false">Preview Night</button>
+      </div>
+      <div class="evo-screen" id="hero-screen">
+        <div class="evo-scr-bar">
+          <span>FlowEvo</span>
+          <span>RAD &middot; Paper</span>
+        </div>
+        <div class="evo-scr-body">
+          <div class="evo-entry">
+            <div class="evo-in">&int; x&middot;sin(x) dx</div>
+            <div class="evo-out">sin(x) &minus; x&middot;cos(x) + C</div>
+            <div class="evo-sub">
+              <span>Integration by parts</span>
+              <span class="evo-steps-tag">steps &middot; enter &nbsp;|&nbsp; &#9654; next</span>
+            </div>
+          </div>
+          <div class="evo-entry">
+            <div class="evo-in">&sum;<sub>n=1</sub><sup>&infin;</sup> <span class="evo-frac"><span class="evo-frac-num">1</span><span class="evo-frac-den">n&sup2;</span></span></div>
+            <div class="evo-out"><span class="evo-frac"><span class="evo-frac-num">&pi;&sup2;</span><span class="evo-frac-den">6</span></span></div>
+            <div class="evo-sub">
+              <span>&approx; 1.644934</span>
+              <span class="evo-steps-tag">F4 forms</span>
+            </div>
+          </div>
+          <div class="evo-editor-box">
+            <span>factor(x&sup3; &minus; x)<span class="evo-caret" aria-hidden="true"></span></span>
+            <span class="fine">F1&ndash;F5</span>
+          </div>
+        </div>
+        <div class="evo-softkeys" aria-hidden="true">
+          <span>Alg</span>
+          <span class="hl">Calc</span>
+          <span>Trig</span>
+          <span>Sym</span>
+          <span>more</span>
+        </div>
+      </div>
+    </div>
+  </figure>
+</section>
+
+<section id="why-evo" class="wrap">
+  <h2>No jailbreak. No memory wipe.</h2>
+  <p class="section-lead">FlowCE on the older eZ80 calculator had to bypass OS restrictions and overwrite almost the entire archive. The TI-84 Evo changes everything.</p>
+  <div class="compare-grid">
+    <div class="compare-card">
+      <div class="compare-head">
+        <h3>Older eZ80 Calculator (FlowCE)</h3>
+        <span class="badge muted">eZ80 Flash App</span>
+      </div>
+      <ul>
+        <li>Requires a third-party jailbreak and custom installer flow.</li>
+        <li><strong>Erases all apps and archived files</strong> (~2.8&nbsp;MB flash app).</li>
+        <li>Uses legacy eZ80 files incompatible with TI-84 Evo hardware.</li>
+      </ul>
+    </div>
+    <div class="compare-card evo">
+      <div class="compare-head">
+        <h3>TI-84 Evo (FlowEvo)</h3>
+        <span class="badge green">Stock TI-Python</span>
+      </div>
+      <ul>
+        <li><strong>Zero jailbreak:</strong> runs natively inside built-in TI-Python on the 156&nbsp;MHz ARM CPU (supports both <code>ti_draw</code> and automatic <code>ti_plotlib</code> fallback).</li>
+        <li><strong>Zero memory wipe:</strong> transfers native TI-84 Evo type-15 Python modules (minified <code>.py</code> / <code>.8xpy2</code> CBOR) directly alongside your existing files.</li>
+        <li><strong>TI Connect Evo &amp; WebSerial ready:</strong> transfer directly via USB-C WebSerial (<code>0451:E018</code>, Kermit) or drag-and-drop minified <code>.py</code> files at <a href="https://connectevo.ti.com/" target="_blank" rel="noopener">connectevo.ti.com</a>.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="install" class="wrap">
+  <h2>Install FlowEvo</h2>
+  <p class="section-lead">Choose your optional packs below, then transfer directly over USB-C WebSerial (when served from <code>http://127.0.0.1:8765/</code> via <code>serve_site.bat</code>) or download an offline ZIP of minified <code>.py</code> files for <a href="https://connectevo.ti.com/" target="_blank" rel="noopener">TI Connect Evo (connectevo.ti.com)</a>.</p>
+
+  <!-- Modular Pack Picker -->
+  <div class="packs-panel" id="packs">
+    <div class="packs-head">
+      <div class="packs-head-left">
+        <h3>FlowEvo 3.0 Modular Pack Picker</h3>
+        <span class="pk-state" id="pk-state">All 4 optional packs selected</span>
+      </div>
+      <div class="packs-actions">
+        <button type="button" class="btn subtle" id="pk-select-all">Select all packs</button>
+        <button type="button" class="btn subtle" id="pk-core-only">Core only</button>
+      </div>
+    </div>
+
+    <div class="core-box">
+      <div class="core-title">
+        <span>Core modules (always included)</span>
+        <span class="fine" id="manifest-source">Loading manifest&hellip;</span>
+      </div>
+      <div class="core-chips" id="core-list">
+        <span class="mod-chip"><b>FLOWEVO</b></span>
+        <span class="mod-chip"><b>FEUI</b></span>
+        <span class="mod-chip"><b>FE2D</b></span>
+        <span class="mod-chip"><b>FEEDIT</b></span>
+        <span class="mod-chip"><b>FECORE</b></span>
+        <span class="mod-chip"><b>FEPARSE</b></span>
+        <span class="mod-chip"><b>FECAS</b></span>
+        <span class="mod-chip"><b>FEALG</b></span>
+        <span class="mod-chip"><b>FECALC</b></span>
+        <span class="mod-chip"><b>FESTEP</b></span>
+        <span class="mod-chip"><b>FESTALG</b></span>
+        <span class="mod-chip"><b>FESTCAL</b></span>
+        <span class="mod-chip"><b>FEGRPH</b></span>
+        <span class="mod-chip"><b>FEGRX</b></span>
+        <span class="mod-chip"><b>FEAPPS</b></span>
+        <span class="mod-chip"><b>FEAPPC</b></span>
+        <span class="mod-chip"><b>FEAPPP</b></span>
+      </div>
+    </div>
+
+    <div class="addons" id="pack-grid" role="group" aria-label="Optional add-on packs">
+      <button type="button" class="addon" data-pack="series" aria-pressed="true" style="--pkc: var(--pk-series)">
+        <span class="addon-ico" aria-hidden="true">&sum;</span>
+        <span class="addon-name">Series and sequences</span>
+        <span class="addon-what">Convergence tests, interval of convergence, Taylor series in sigma notation, recurrences</span>
+        <span class="addon-meta" data-pack-meta="series">FEPKSR.py</span>
+      </button>
+      <button type="button" class="addon" data-pack="vectors" aria-pressed="true" style="--pkc: var(--pk-vectors)">
+        <span class="addon-ico" aria-hidden="true">u&times;v</span>
+        <span class="addon-name">Vectors, lines and curves</span>
+        <span class="addon-what">Dot &amp; cross products, projections, 3D lines/planes, space curves r(t), arc length, gradients</span>
+        <span class="addon-meta" data-pack-meta="vectors">FEPKVC.py</span>
+      </button>
+      <button type="button" class="addon" data-pack="diffeq" aria-pressed="true" style="--pkc: var(--pk-diffeq)">
+        <span class="addon-ico" aria-hidden="true">y&prime;</span>
+        <span class="addon-name">Differential equations</span>
+        <span class="addon-what">Separable, 1st-order linear &amp; 2nd-order constant-coefficient ODEs, IVPs, slope fields</span>
+        <span class="addon-meta" data-pack-meta="diffeq">FEPKDE.py</span>
+      </button>
+      <button type="button" class="addon" data-pack="stats" aria-pressed="true" style="--pkc: var(--pk-stats)">
+        <span class="addon-ico" aria-hidden="true">&sigma;</span>
+        <span class="addon-name">Statistics, probability &amp; analyze</span>
+        <span class="addon-what">analyze(f) curve study, box plots, regressions with r&sup2;, Normal/t/&chi;&sup2;/Binomial/Poisson</span>
+        <span class="addon-meta" data-pack-meta="stats">FEPKST.py</span>
+      </button>
+    </div>
+
+    <!-- Live RAM & Archive Usage Bars -->
+    <div class="budget-box" aria-live="polite">
+      <div class="meter">
+        <div class="meter-head">
+          <strong>Archive / Storage footprint (.8xpy2)</strong>
+          <span><span id="archive-used-label">&mdash;</span> &middot; <span id="archive-pct">0%</span> of 3&nbsp;MB</span>
+        </div>
+        <div class="meter-track"><span class="meter-fill archive" id="archive-bar"></span></div>
+      </div>
+      <div class="meter">
+        <div class="meter-head">
+          <strong>Estimated Python RAM</strong>
+          <span><span id="ram-used-label">&mdash;</span> &middot; <span id="ram-pct">0%</span> of 512&nbsp;KB</span>
+        </div>
+        <div class="meter-track"><span class="meter-fill" id="ram-bar"></span></div>
+      </div>
+      <div class="budget-foot">
+        <span id="selected-summary">21 modules selected</span>
+        <span>TI-84 Evo budget: 512&nbsp;KB user RAM &middot; 3&nbsp;MB Archive &middot; every core module &le; 28&nbsp;KB (on-demand overlay loader)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dual Install Paths -->
+  <div class="install-paths">
+    <!-- Path 1: Direct USB-C WebSerial (exact connectevo.ti.com Kermit protocol) -->
+    <div class="installer" id="installer">
+      <div class="path-kicker">Option 1 &middot; Direct USB-C WebSerial</div>
+      <h3 class="path-title">Install via USB-C (WebSerial + Kermit)</h3>
+      <p class="fine">Uses the exact TI-84 Evo USB CDC-ACM serial protocol (<code>0451:E018</code>, 115200 8N1, Kermit) — no custom USB driver required. Open at <code>http://127.0.0.1:8765/</code> via <code>serve_site.bat</code> or <code>python -B tools/evo/serve_site.py</code>.</p>
+
+      <div class="notice warn" id="no-usb" hidden>
+        <strong>WebSerial requires a secure origin.</strong> Double-click <code>serve_site.bat</code> (or run <code>python -B tools/evo/serve_site.py</code>) to open <code>http://127.0.0.1:8765/</code>, or use <strong>Option 2 (Download for TI Connect Evo)</strong> on the right.
+      </div>
+      <div class="notice warn" id="win-note" hidden>
+        <strong>Could not open the TI-84 Evo serial port.</strong> Close <a href="https://connectevo.ti.com/" target="_blank" rel="noopener">TI Connect Evo</a> and any other browser tab connected to the calculator, unplug and replug USB-C, then click <strong>Connect TI-84 Evo</strong> again.
+      </div>
+
+      <ol class="steps">
+        <li class="step active" data-step="connect">
+          <div class="step-head"><span class="num">1</span><h3>Connect TI-84 Evo</h3></div>
+          <div class="step-body">
+            <p class="fine">Turn the calculator on, stay on its home screen, and close any other tab connected to it.</p>
+            <div class="btn-row">
+              <button type="button" class="btn primary" id="btn-connect">Connect TI-84 Evo</button>
+              <button type="button" class="btn subtle" id="btn-disconnect" hidden>Disconnect</button>
+            </div>
+            <div class="status" id="st-connect" aria-live="polite"></div>
+          </div>
+        </li>
+
+        <li class="step" data-step="install">
+          <div class="step-head"><span class="num">2</span><h3>Transfer Type-15 Python Modules</h3></div>
+          <div class="step-body">
+            <label class="opt-check">
+              <input type="checkbox" id="opt-archive">
+              <span>Store in <strong>Archive</strong> (<code>memtarget=1</code>) instead of TI Connect Evo's default <strong>RAM</strong> (<code>memtarget=0</code>)</span>
+            </label>
+            <button type="button" class="btn primary" id="btn-install" disabled>Install FlowEvo</button>
+            <div class="progress" id="progress" hidden>
+              <div class="bar"><span id="bar"></span></div>
+            </div>
+            <div class="status" id="st-install" aria-live="polite"></div>
+            <ul class="file-list" id="file-progress-list" aria-label="File transfer progress" hidden></ul>
+          </div>
+        </li>
+
+        <li class="step" data-step="finish">
+          <div class="step-head"><span class="num">3</span><h3>Launch on your TI-84 Evo</h3></div>
+          <div class="step-body">
+            <ol class="launch-steps">
+              <li>Press <kbd>Home</kbd> and open <strong>Python</strong>.</li>
+              <li>Select <code>FLOWEVO</code> from your script list.</li>
+              <li>Press <strong>Run</strong> (<kbd>F4</kbd> or <kbd>enter</kbd>). FlowEvo starts immediately.</li>
+            </ol>
+            <button type="button" class="btn" id="btn-finished" hidden>FlowEvo opened cleanly</button>
+            <div class="status" id="st-finish" aria-live="polite"></div>
+          </div>
+        </li>
+      </ol>
+    </div>
+
+    <!-- Path 2: Offline Download for TI Connect Evo (works 100% offline over file:// and any browser!) -->
+    <div class="download-card" id="download-panel">
+      <div class="path-kicker">Option 2 &middot; Works offline &amp; on file://</div>
+      <h3 class="path-title">Download for TI Connect Evo</h3>
+      <p class="fine">Builds a ZIP of your exact selected modules right in your browser — works 100% offline even on <code>file://</code>. Every minified <code>.py</code> file fits under TI Connect Evo's 65,535-byte limit.</p>
+
+      <div class="dl-actions">
+        <button type="button" class="btn primary" id="btn-dl-py-zip">Download minified .py scripts (.zip) &mdash; for TI Connect Evo</button>
+        <button type="button" class="btn" id="btn-dl-evo-zip">Download .8xpy2 containers (.zip) &mdash; for evo_usb.py / WebTILP</button>
+      </div>
+      <div class="status" id="st-download" aria-live="polite"></div>
+
+      <div class="preset-box">
+        <h4>Direct preset ZIP bundles (minified .py)</h4>
+        <div class="preset-links">
+          <a id="dl-full" href="files/FlowEvo-Full-py.zip" download="FlowEvo-Full-py.zip">FlowEvo-Full-py.zip (all packs)</a>
+          <a id="dl-core" href="files/FlowEvo-Core-py.zip" download="FlowEvo-Core-py.zip">FlowEvo-Core-py.zip (core only)</a>
+        </div>
+      </div>
+
+      <ol class="ti-steps">
+        <li>Open <a href="https://connectevo.ti.com/" target="_blank" rel="noopener"><strong>TI Connect Evo (connectevo.ti.com)</strong></a> in Chrome or Edge and connect your TI-84 Evo via USB-C.</li>
+        <li>Unzip the downloaded <code>-py.zip</code>, select all extracted minified <code>.py</code> files, and drag them into <strong>TI Connect Evo</strong> in one batch (it converts each <code>.py</code> to a native type-15 TI-84 Evo Python script automatically).</li>
+        <li>On the calculator: <kbd>Home</kbd> &rarr; <strong>Python</strong> &rarr; <code>FLOWEVO</code> &rarr; <strong>Run</strong>.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="wrap">
+  <h2>Strict FlowCE layout, rebuilt in pure Python</h2>
+  <p class="section-lead">Everything familiar from FlowCE 3.0 — the 320&times;240 layout, F1&ndash;F5 softkeys, 2D textbook editor, step-by-step solver, interactive graphing, and nine color themes — engineered from scratch for stock TI-Python.</p>
+
+  <div class="feat-grid">
+    <div class="feat-card">
+      <h3>2D Textbook Math Editor</h3>
+      <p>Type <code>/</code> to wrap terms into live 2D fractions, <code>^</code> for exponents, and <kbd>math</kbd> for radicals, integrals, limits, sums, derivatives, and arbitrary-base <code>log<sub>b</sub>(x)</code>.</p>
+    </div>
+    <div class="feat-card">
+      <h3>Exact CAS &amp; Alternate Forms</h3>
+      <p>Exact rationals, radicals, &pi;, e, complex solutions, derivatives, integrals with <code>+ C</code>, limits, sums, and Taylor series. Press <kbd>F4</kbd> for factored, expanded, one-fraction, or derivative-check forms.</p>
+    </div>
+    <div class="feat-card">
+      <h3>Step-by-Step Solutions</h3>
+      <p>Press <kbd>enter</kbd> after any answer for textbook steps: integration by parts, u-sub, L'H&ocirc;pital's rule, grouping, ac-method, systems, and inequalities. Press <kbd>F4</kbd> for alternate methods.</p>
+    </div>
+    <div class="feat-card">
+      <h3>Interactive Graph Screen</h3>
+      <p>Pan and zoom functions, implicit conics, parametric &amp; polar curves, and slope fields. Auto-labels zeros, extrema, and inflections; draws tangent lines, normal lines, and osculating circles.</p>
+    </div>
+    <div class="feat-card">
+      <h3>Calculus &rarr; Applications</h3>
+      <p>Worksheet forms for area between curves (auto-solves intersections), washer &amp; shell volumes, arc length, surface area, and average value — complete with worked steps.</p>
+    </div>
+    <div class="feat-card">
+      <h3>analyze(f) &amp; Statistics</h3>
+      <p>One-page domain, intercepts, asymptotes, extrema, and concavity study, plus box plots, fitted curves with r&sup2;, and shaded Normal, t, &chi;&sup2;, Binomial, and Poisson distributions.</p>
+    </div>
+  </div>
+
+  <div class="theme-strip" aria-label="Nine FlowEvo color themes">
+    <span class="theme-pill"><span class="swatch" style="background:#f7f8fa"></span>Paper</span>
+    <span class="theme-pill"><span class="swatch" style="background:#0c0f14"></span>Night</span>
+    <span class="theme-pill"><span class="swatch" style="background:#f5ecd8"></span>Sand</span>
+    <span class="theme-pill"><span class="swatch" style="background:#e6f4ee"></span>Mint</span>
+    <span class="theme-pill"><span class="swatch" style="background:#e8f1fa"></span>Arctic</span>
+    <span class="theme-pill"><span class="swatch" style="background:#2b1d17"></span>Ember</span>
+    <span class="theme-pill"><span class="swatch" style="background:#231b29"></span>Rose</span>
+    <span class="theme-pill"><span class="swatch" style="background:#1e1b2e"></span>Grape</span>
+    <span class="theme-pill"><span class="swatch" style="background:#15241c"></span>Forest</span>
+  </div>
+
+  <ul class="tips">
+    <li><kbd>F1</kbd>&ndash;<kbd>F5</kbd> menus</li>
+    <li><kbd>&#9650;</kbd> history</li>
+    <li><kbd>&#9660;</kbd> search catalog</li>
+    <li><kbd>enter</kbd> after answer: steps</li>
+    <li><kbd>&#9654;</kbd> after answer: what next</li>
+    <li><kbd>F4</kbd> other forms / alt method</li>
+    <li><kbd>math</kbd> 2D templates</li>
+    <li><kbd>mode</kbd> RAD/DEG &amp; settings</li>
+    <li><kbd>2nd</kbd> <kbd>mode</kbd> quit</li>
+  </ul>
+</section>
+
+<section id="faq" class="wrap">
+  <h2>Questions &amp; Troubleshooting</h2>
+  <div class="faq">
+    <details class="faq-item">
+      <summary>Why doesn't FlowEvo need a jailbreak or memory wipe?</summary>
+      <p>The TI-84 Evo includes built-in TI-Python running natively on a 156&nbsp;MHz ARM processor with ~512&nbsp;KB user RAM and ~3&nbsp;MB Archive. FlowEvo is written in pure MicroPython/CircuitPython-compatible Python and automatically supports both <code>ti_draw</code> and <code>ti_plotlib</code> graphics backends, so TI-OS runs it out of the box without modifying the OS or erasing existing apps.</p>
+    </details>
+    <details class="faq-item">
+      <summary>Why does direct USB-C WebSerial need serve_site.bat instead of file://?</summary>
+      <p>Chrome and Edge restrict the WebSerial API (<code>navigator.serial</code>) to secure origins (<code>https://</code> or <code>http://127.0.0.1</code> / <code>localhost</code>) and hide it on local <code>file://</code> pages. Double-click <code>serve_site.bat</code> (or run <code>python -B tools/evo/serve_site.py</code>) to launch <code>http://127.0.0.1:8765/</code>, or use <strong>Option 2</strong> (which works 100% offline over <code>file://</code>) and drag the minified <code>.py</code> files into <a href="https://connectevo.ti.com/" target="_blank" rel="noopener">TI Connect Evo (connectevo.ti.com)</a>.</p>
+    </details>
+    <details class="faq-item">
+      <summary>Why does TI Connect Evo need the minified .py files instead of .8xpy2?</summary>
+      <p>TI Connect Evo's file picker accepts plain <code>.py</code> files directly (multi-select drag-and-drop supported!) and converts each one in-browser into a TI-84 Evo type-15 Python CBOR variable — with a hard 65,535-byte payload cap. Our minified <code>.py</code> files all stay under 62&nbsp;KB so every module passes validation cleanly. We also provide verified <code>.8xpy2</code> CBOR containers for <code>evo_usb.py</code> and WebTILP.</p>
+    </details>
+    <details class="faq-item">
+      <summary>RAM (memtarget=0) vs Archive (memtarget=1) — which should I choose?</summary>
+      <p>Leave <strong>Archive unchecked</strong> (<code>memtarget=0</code>, RAM) by default — this matches TI Connect Evo's own default for type-15 Python scripts and guarantees <code>import</code> resolution across modules. FlowEvo splits its core into 17 small (&le;&nbsp;28&nbsp;KB) on-demand overlay modules that load only when needed and automatically evict via <code>sys.modules</code> + <code>gc.collect()</code> to stay comfortably inside the TI-84 Evo's MicroPython heap. If you install all 4 optional packs alongside large existing files and hit an <code>NM</code> (storage full) error, try installing Core first or toggling Archive.</p>
+    </details>
+    <details class="faq-item">
+      <summary>WebSerial says "No compatible ports found" or cannot connect.</summary>
+      <p>Make sure your TI-84 Evo is turned on at its home screen and connected with a <strong>USB-C data cable</strong> (charge-only cables do not carry data). Close <a href="https://connectevo.ti.com/" target="_blank" rel="noopener">connectevo.ti.com</a> or any other tab using the calculator — only one page can open the USB CDC-ACM serial port (<code>0451:E018</code>) at a time. On Linux, ensure your user is in the <code>dialout</code> group or add a udev rule for <code>idVendor=="0451", idProduct=="e018"</code>.</p>
+    </details>
+    <details class="faq-item">
+      <summary>Can I use FlowEvo on standardized exams?</summary>
+      <p>FlowEvo is a symbolic computer algebra system (CAS). Always check your teacher's and exam board's calculator rules before using any CAS tool on a test (for example, the ACT prohibits CAS calculators).</p>
+    </details>
+  </div>
+</section>
+</main>
+
+<footer class="wrap foot">
+  <p><strong>FlowEvo</strong> brings Tommy Bell's <a href="https://github.com/tommyb3ll/FlowCE" target="_blank" rel="noopener">FlowCE</a> experience natively to stock TI-Python on the TI-84 Evo. Typography: Atkinson Hyperlegible and STIX Two Text.</p>
+  <p>Free software under the GNU GPL v3 or later, provided with no warranty. Not affiliated with Texas Instruments; TI-84 Evo and TI Connect Evo are trademarks of Texas Instruments.</p>
+</footer>
+
+<script src="files/embedded_bundle.js"></script>
+<script src="dusb_evo.js"></script>
+<script src="installer_evo.js"></script>
+</body>
+</html>
