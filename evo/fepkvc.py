@@ -91,15 +91,8 @@ def _parse_vec(v):
 def _to_float(s):
     if isinstance(s, (int, float)):
         return float(s)
-    st = str(s).strip().replace('\u2212', '-').replace('\u03c0', 'pi').replace('^', '**')
-    ns = {'__builtins__': {}, 'pi': _PI, 'e': _E, 'sqrt': math.sqrt, 'sin': math.sin, 'cos': math.cos, 'tan': math.tan, 'ln': math.log, 'exp': math.exp, 'abs': abs}
-    try:
-        v = eval(st, ns, {})
-        if isinstance(v, (int, float)) and not (math.isnan(v) or math.isinf(v)):
-            return float(v)
-    except Exception:
-        pass
-    return None
+    import fenum
+    return fenum.eval_float(str(s).strip())
 
 
 def _is_num_vec(v):

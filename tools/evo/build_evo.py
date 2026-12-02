@@ -36,29 +36,45 @@ import pack_8xv
 RAM_BUDGET_BYTES = 524288       # ~512 KB TI-84 Evo user RAM
 ARCHIVE_BUDGET_BYTES = 3145728  # ~3 MB TI-84 Evo Flash Archive
 MAX_PAYLOAD_BYTES = pack_8xv.MAX_EVO_PY_PAYLOAD  # 65,535 B hard limit in TI Connect Evo ($234)
-MAX_CORE_MIN_PY_BYTES = 32768   # Keep every core module <= 32 KB minified for MicroPython compile heap
+MAX_CORE_MIN_PY_BYTES = 19000   # Keep every core module <= 19 KB minified for 124 KB MicroPython heap
+MAX_FLOWEVO_MIN_PY_BYTES = 10500
 VERSION = "1.0.0"
 TARGET = "TI-84 Evo"
 
 MODNAME_RE = re.compile(r"^[a-z][a-z0-9]{0,7}$")
 
-# Canonical ordering & descriptions for FlowEvo core modules (modularized for low MicroPython RAM)
+# Canonical ordering & descriptions for FlowEvo core modules (modularized for 124 KB MicroPython heap)
 CORE_SPECS = [
-    ("flowevo", "FLOWEVO", "Main FlowEvo app shell, overlay memory manager, and 2D console"),
-    ("feui",    "FEUI",    "320x240 graphics (ti_draw + ti_plotlib fallback), packed fonts & 9 lazy themes"),
+    ("flowevo", "FLOWEVO", "Main FlowEvo app shell, staged memory manager, and screen router"),
+    ("fectrl",  "FECTRL",  "Cold-path session/eval controller and Calculus Applications math evaluator"),
+    ("fehome",  "FEHOME",  "Home console renderer, key handler, popover and What-next actions"),
+    ("feui",    "FEUI",    "320x240 graphics (ti_draw + lazy ti_plotlib fallback), packed fonts & 9 lazy themes"),
+    ("feplt",   "FEPLT",   "Lazy ti_plotlib graphics adapter (loaded only when ti_draw is absent)"),
     ("fe2d",    "FE2D",    "2D textbook math typesetter and renderer (lazy-loaded by feui)"),
-    ("feedit",  "FEEDIT",  "Live 2D textbook math input editor, template boxes, and packed hints"),
-    ("fecore",  "FECORE",  "Symbolic AST, exact rational/radical math, and canonical constructors"),
-    ("feparse", "FEPARSE", "Expression lexer/parser, to_str/to_2d formatters, numeric eval, and poly utils"),
-    ("fecas",   "FECAS",   "Thin CAS router, alternate forms, and lazy per-command pack loader"),
-    ("fealg",   "FEALG",   "Algebra CAS engine: expand, simplify, factor, partfrac, solve, systems, ineq"),
-    ("fecalc",  "FECALC",  "Calculus CAS engine: diff, integrals, limits, sums, Taylor, and Riemann"),
-    ("festep",  "FESTEP",  "Step-by-step solver router and shared polynomial/exact utilities"),
-    ("festalg", "FESTALG", "Factoring, polynomial division, equation, system, and inequality steps"),
-    ("festcal", "FESTCAL", "Derivative, integral, limit, sum, and Taylor step solvers"),
-    ("fegrph",  "FEGRPH",  "Core interactive 320x240 graph screen (decoupled from CAS)"),
-    ("fegrx",   "FEGRX",   "Extended graph modes, key points, area/minmax, table, and overlays"),
-    ("feapps",  "FEAPPS",  "Lightweight overlays: F1-F5 popovers, History, Catalog, Themes, and Mode"),
+    ("feedit",  "FEEDIT",  "Live 2D textbook math input editor and editable slot/node tree"),
+    ("feedp",   "FEEDP",   "Packed command hints, 2D template builders & string-to-slot parser (lazy)"),
+    ("fenum",   "FENUM",   "Pure-float RPN expression compiler & evaluator for Graph/Apps (no CAS)"),
+    ("fecore",  "FECORE",  "Symbolic AST, exact rational math, and canonical constructors"),
+    ("febase",  "FEBASE",  "Radicals, exact trig/log tables, complex/numeric AST evaluation"),
+    ("feparse", "FEPARSE", "Expression lexer and recursive-descent AST parser"),
+    ("fefmt",   "FEFMT",   "Symbolic-to-string, approximate decimal, and 2D spec formatters"),
+    ("fecas",   "FECAS",   "3-stage CAS router (parse -> solve -> format) with automatic eviction"),
+    ("fesimp",  "FESIMP",  "Polynomial ring helpers, expand, simplify, fractions & rational linear solver"),
+    ("fefac",   "FEFAC",   "Univariate/multivariate factoring, poly division, complete square & partfrac"),
+    ("fealg",   "FEALG",   "Algebra CAS solver: equations, systems, inequalities, and matrices"),
+    ("fediff",  "FEDIFF",  "Standalone symbolic differentiation engine (used by fecas/fecalc/felim)"),
+    ("fecalc",  "FECALC",  "Calculus CAS integration engine: indefinite and definite integrals"),
+    ("felim",   "FELIM",   "Calculus limits, finite/infinite sums, Taylor series, and Riemann sums"),
+    ("festep",  "FESTEP",  "Step-by-step solver router, shared helpers, and staged 2D formatter"),
+    ("festfac", "FESTFAC", "Factoring and polynomial division step-by-step solver"),
+    ("festalg", "FESTALG", "Equations, quadratic, linear systems, and inequality step solver"),
+    ("festcal", "FESTCAL", "Derivative and integral step-by-step solver"),
+    ("festlim", "FESTLIM", "Limit, sum, and Taylor expansion step-by-step solver"),
+    ("fegrph",  "FEGRPH",  "Core interactive 320x240 graph screen (uses fenum, decoupled from CAS)"),
+    ("fegrx",   "FEGRX",   "Extended graph modes, key points, area/minmax, and overlays"),
+    ("fegrut",  "FEGRUT",  "Graph menus, prompts, value table, and mode parsing"),
+    ("fepop",   "FEPOP",   "F1-F5/math PopoverMenu, popup widget & pack availability checks"),
+    ("feapps",  "FEAPPS",  "Lightweight overlays: History, Catalog, Themes, and Mode screens"),
     ("feappc",  "FEAPPC",  "Steps viewer, Calculus Applications forms, and Analyze screen"),
     ("feappp",  "FEAPPP",  "Statistics and Probability screens (lazy-loaded on demand)"),
 ]
@@ -157,18 +173,43 @@ def build_evo(evo_dir=None, dist_dir=None, quiet=False):
             if os.path.isfile(old_p):
                 os.remove(old_p)
 
-    # Pre-read all sources & collect identifier tokens per file so strictly file-private `_`
-    # helpers can be safely minified without ever affecting cross-module imports or strings.
+    # Pre-read all sources & collect cross-module attribute/import references via AST so strictly
+    # file-private `_` helpers can be safely minified without colliding with cross-file access.
     raw_sources = {}
-    ident_re = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-    per_file_idents = {}
+    all_attrs = set()
+    from_imports = {stem: set() for stem in stems}
     for stem, src_path in stems.items():
         with open(src_path, "r", encoding="utf-8") as fh:
             raw_src = fh.read()
-        ast.parse(raw_src, filename=src_path)
+        tree = ast.parse(raw_src, filename=src_path)
         norm_raw = raw_src.replace("\r\n", "\n").replace("\r", "\n")
         raw_sources[stem] = norm_raw
-        per_file_idents[stem] = set(ident_re.findall(norm_raw))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute):
+                all_attrs.add(node.attr)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.isidentifier():
+                all_attrs.add(node.value)
+            elif isinstance(node, ast.ImportFrom) and node.module in from_imports:
+                for al in node.names:
+                    from_imports[node.module].add(al.name)
+    # Also scan sim/ and tests/evo/ for attribute/from-import references so test hooks stay intact
+    for extra_dir in (os.path.join(_REPO_ROOT, "sim"), os.path.join(_REPO_ROOT, "tests", "evo")):
+        if os.path.isdir(extra_dir):
+            for fn in os.listdir(extra_dir):
+                if fn.endswith(".py"):
+                    try:
+                        with open(os.path.join(extra_dir, fn), "r", encoding="utf-8") as fh:
+                            et = ast.parse(fh.read())
+                        for node in ast.walk(et):
+                            if isinstance(node, ast.Attribute):
+                                all_attrs.add(node.attr)
+                            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.isidentifier():
+                                all_attrs.add(node.value)
+                            elif isinstance(node, ast.ImportFrom) and node.module in from_imports:
+                                for al in node.names:
+                                    from_imports[node.module].add(al.name)
+                    except Exception:
+                        pass
 
     core_entries = []
     pack_entries = []
@@ -184,10 +225,7 @@ def build_evo(evo_dir=None, dist_dir=None, quiet=False):
 
         # Minify with cross-file-verified private helper shortening so EVERY .py fits
         # under TI Connect Evo's hard 65,535 B payload limit (18 + len(name) + len(src) <= 65535).
-        external_names = set()
-        for other_stem, idents in per_file_idents.items():
-            if other_stem != stem:
-                external_names |= idents
+        external_names = all_attrs | from_imports.get(stem, set())
         min_src = pack_8xv.minify_python(norm_raw, external_names=external_names)
         min_bytes = min_src.encode("utf-8")
         size_py = len(min_bytes)
@@ -373,10 +411,11 @@ def build_evo(evo_dir=None, dist_dir=None, quiet=False):
             % (core_8xpy2_total, RAM_BUDGET_BYTES)
         )
     for e in core_entries:
-        if e["size_py"] > MAX_CORE_MIN_PY_BYTES:
+        cap = MAX_FLOWEVO_MIN_PY_BYTES if e["varname"] == "FLOWEVO" else MAX_CORE_MIN_PY_BYTES
+        if e["size_py"] > cap:
             raise RuntimeError(
                 "Core module %s (%d B) exceeds %d B MicroPython compile-heap budget"
-                % (e["varname"], e["size_py"], MAX_CORE_MIN_PY_BYTES)
+                % (e["varname"], e["size_py"], cap)
             )
 
     if not quiet:

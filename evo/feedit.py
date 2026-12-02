@@ -1,141 +1,35 @@
 # feedit.py - Strict FlowCE live 2D textbook MathEditor (tree-based editable slots)
-# CircuitPython / TI-84 Evo stock TI-Python compatible (zero forbidden stdlib imports).
+import gc
+import sys
 
-# Packed command hints (newline-delimited 'key|text' to avoid a large dict in MicroPython RAM)
-_HINTS_DATA = (
-    "int|integrate(f, x) - Antiderivative  e.g. int(x*sin(x), x)\n"
-    "defint|integrate(f, x, a, b) - Definite integral  e.g. int(x^2, x, 0, 3)\n"
-    "integrate|integrate(f, x[, a, b]) - Integral  e.g. integrate(x*sin(x), x)\n"
-    "deriv|diff(f, x) - Derivative w.r.t. x  e.g. diff(sin(x^2), x)\n"
-    "diff|diff(f, x[, n]) - Derivative  e.g. diff(x^3, x)\n"
-    "limit|limit(f, x, a) - Limit as x->a  e.g. limit(sin(x)/x, x, 0)\n"
-    "lim|limit(f, x, a) - Limit as x->a  e.g. limit(sin(x)/x, x, 0)\n"
-    "sum|sum(f, n, a, b) - Summation  e.g. sum(1/n^2, n, 1, oo)\n"
-    "logb|log(x, b) - Log base b  e.g. log(8, 2) = 3\n"
-    "log|log(x[, b]) - Base-10 or base-b log  e.g. log(100) = 2\n"
-    "ln|ln(x) - Natural logarithm  e.g. ln(e^3) = 3\n"
-    "sqrt|sqrt(x) - Square root  e.g. sqrt(x^2+1)\n"
-    "nthroot|nth root of x  e.g. cube root of 8 = 2\n"
-    "abs|abs(x) - Absolute value  e.g. abs(x-3)\n"
-    "frac|a/b - Fraction  (up/down moves between num & den)\n"
-    "pow|a^b - Power  (right exits exponent)\n"
-    "mat2|2x2 Matrix  (arrows move between cells)\n"
-    "factor|factor(expr) - Factor polynomial  e.g. factor(x^2-5x+6)\n"
-    "expand|expand(expr) - Expand product  e.g. expand((x+1)^3)\n"
-    "simplify|simplify(expr) - Simplify expression\n"
-    "solve|solve(eq, x) - Solve equation  e.g. solve(x^2-4=0, x)\n"
-    "csolve|csolve(eq, x) - Complex solutions  e.g. csolve(x^2+9=0, x)\n"
-    "partfrac|partfrac(expr, x) - Partial fractions  e.g. partfrac(1/(x^2-1), x)\n"
-    "quo|quo(p, q, x) - Polynomial quotient  e.g. quo(x^3-1, x-1, x)\n"
-    "rem|rem(p, q, x) - Polynomial remainder  e.g. rem(x^3+2, x-1, x)\n"
-    "taylor|taylor(f, x, a, n) - Taylor polynomial  e.g. taylor(sin(x), x, 0, 5)\n"
-    "series|series(f, x, a, n) - Power series with O(x^n)\n"
-    "riemann|riemann(f, x, a, b, n) - Riemann sum\n"
-    "analyze|analyze(f) - Full curve analysis  e.g. analyze(x^3-3x)\n"
-    "desolve|desolve(ode, x, y) - Diff. equation  e.g. desolve(y''+4y=0, x, y)\n"
-    "sin|sin(x) - Sine  e.g. sin(pi/6) = 1/2\n"
-    "cos|cos(x) - Cosine  e.g. cos(pi/3) = 1/2\n"
-    "tan|tan(x) - Tangent  e.g. tan(pi/4) = 1\n"
-    "arcsin|arcsin(x) - Inverse sine  e.g. arcsin(1/2) = pi/6\n"
-    "arccos|arccos(x) - Inverse cosine  e.g. arccos(0.5)\n"
-    "arctan|arctan(x) - Inverse tangent  e.g. arctan(1) = pi/4\n"
-    "asin|asin(x) - Inverse sine\n"
-    "acos|acos(x) - Inverse cosine\n"
-    "atan|atan(x) - Inverse tangent\n"
-    "csc|csc(x) - Cosecant 1/sin(x)\n"
-    "sec|sec(x) - Secant 1/cos(x)\n"
-    "cot|cot(x) - Cotangent 1/tan(x)\n"
-    "exp|exp(x) - Exponential e^x\n"
-    "grad|grad(f, [x,y]) - Gradient vector\n"
-    "dot|dot(u, v) - Dot product\n"
-    "cross|cross(u, v) - Cross product\n"
-    "complete_square|complete_square(expr, x) - Complete the square\n"
-)
+_FN_WORDS = ' int defint integrate deriv diff limit lim sum logb log ln sqrt nthroot abs frac pow mat2 factor expand simplify solve csolve partfrac quo rem taylor series riemann analyze desolve sin cos tan arcsin arccos arctan asin acos atan csc sec cot sinh cosh tanh exp grad dot cross complete_square '
+
+
+def _evict_dp():
+    if getattr(gc, 'mem_free', None) is not None and 'feedp' in sys.modules:
+        del sys.modules['feedp']
+        gc.collect()
 
 
 def _get_hint(key, prefix=False):
-    if not key:
-        return None
-    k = str(key).lower()
-    pos = _HINTS_DATA.find("\n" + k + "|")
-    if pos >= 0:
-        s = pos + len(k) + 2
-        e = _HINTS_DATA.find("\n", s)
-        return _HINTS_DATA[s:e] if e >= 0 else _HINTS_DATA[s:]
-    if _HINTS_DATA.startswith(k + "|"):
-        s = len(k) + 1
-        e = _HINTS_DATA.find("\n", s)
-        return _HINTS_DATA[s:e] if e >= 0 else _HINTS_DATA[s:]
-    if prefix and len(k) >= 2:
-        p = 0
-        n = len(_HINTS_DATA)
-        while p < n:
-            e = _HINTS_DATA.find("\n", p)
-            if e < 0:
-                e = n
-            bar = _HINTS_DATA.find("|", p, e)
-            if bar > p and _HINTS_DATA[p:bar].startswith(k):
-                return _HINTS_DATA[bar + 1:e]
-            p = e + 1
-    return None
+    import feedp
+    r = feedp._get_hint(key, prefix)
+    _evict_dp()
+    return r
 
 
 def lookup_hint(text):
-    s = str(text or "").strip()
-    if not s:
-        return None
-    d, cand = 0, None
-    for j in range(len(s) - 1, -1, -1):
-        c = s[j]
-        if c == ")":
-            d += 1
-        elif c == "(":
-            if d > 0:
-                d -= 1
-            else:
-                k = j - 1
-                while k >= 0 and (s[k].isalnum() or s[k] == "_"):
-                    k -= 1
-                cand = s[k + 1:j].lower()
-                break
-    if not cand:
-        k = len(s) - 1
-        while k >= 0 and (s[k].isalnum() or s[k] == "_"):
-            k -= 1
-        cand = s[k + 1:].lower()
-    if not cand or len(cand) < 2:
-        return None
-    return _get_hint(cand, prefix=True)
-
-
-_MULTI_TPL = {
-    'factor': (('expr',), None),
-    'expand': (('expr',), None),
-    'simplify': (('expr',), None),
-    'analyze': (('f',), None),
-    'solve': (('eq', 'var'), (None, 'x')),
-    'csolve': (('eq', 'var'), (None, 'x')),
-    'partfrac': (('expr', 'var'), (None, 'x')),
-    'quo': (('p', 'q', 'var'), (None, None, 'x')),
-    'rem': (('p', 'q', 'var'), (None, None, 'x')),
-    'taylor': (('f', 'var', 'a', 'deg'), (None, 'x', '0', '5')),
-    'riemann': (('f', 'var', 'a', 'b', 'n'), (None, 'x', '0', '1', '4')),
-    'desolve': (('ode', 'x', 'y'), (None, 'x', 'y')),
-    'complete_square': (('expr', 'x'), (None, 'x')),
-    'dot': (('u', 'v'), None),
-    'cross': (('u', 'v'), None),
-    'grad': (('f', 'vars'), (None, '[x,y]')),
-}
-_SINGLE_TPL = ' sin cos tan csc sec cot arcsin arccos arctan asin acos atan sinh cosh tanh ln log exp '
+    import feedp
+    r = feedp.lookup_hint(text)
+    _evict_dp()
+    return r
 
 
 def _get_func_tpl(name):
-    if name in _MULTI_TPL:
-        lbls, defs = _MULTI_TPL[name]
-        return (name, lbls, defs)
-    if name and (' ' + name + ' ') in _SINGLE_TPL:
-        return (name, ('x',), None)
-    return None
+    import feedp
+    r = feedp._get_func_tpl(name)
+    _evict_dp()
+    return r
 
 _WORD_TOKENS = ('pi', 'oo', 'theta', 'Ans', 'inf')
 _OP_TOKENS = ('+', '-', '*', '/', '=', '<', '>', '<=', '>=', '!=', '->', '=>', ':=', ',', ';')
@@ -277,7 +171,7 @@ class Slot:
                     buf.append(self.items[j])
                     j += 1
                 word = ''.join(buf)
-                if len(word) >= 2 and _get_hint(word) is not None:
+                if len(word) >= 2 and (' ' + word.lower() + ' ') in _FN_WORDS:
                     seq.append(('sym', word))
                     i = j
                 else:
@@ -415,282 +309,16 @@ class Node:
 
 
 def _make_template_node(kind):
-    """Create a fresh template Node and return (node, default_focus_slot_index)."""
-    if kind == 'frac':
-        return Node('frac', [Slot('num'), Slot('den')]), 0
-    if kind == 'pow':
-        return Node('pow', [Slot('base'), Slot('exp')]), 0
-    if kind == 'sub':
-        return Node('sub', [Slot('a'), Slot('n')]), 0
-    if kind == 'sqrt':
-        return Node('sqrt', [Slot('x')]), 0
-    if kind == 'nthroot':
-        return Node('nthroot', [Slot('n'), Slot('x')]), 0
-    if kind == 'abs':
-        return Node('abs', [Slot('x')]), 0
-    if kind == 'int':
-        return Node('int', [Slot('f'), Slot('x', ['x'], default_val='x')]), 0
-    if kind == 'defint':
-        return Node('defint', [
-            Slot('a'), Slot('b'), Slot('f'), Slot('x', ['x'], default_val='x')
-        ]), 0
-    if kind == 'deriv':
-        return Node('deriv', [Slot('x', ['x'], default_val='x'), Slot('f')], {'order': 1}), 1
-    if kind == 'limit':
-        return Node('limit', [Slot('x', ['x'], default_val='x'), Slot('a'), Slot('f')]), 2
-    if kind == 'sum':
-        return Node('sum', [Slot('n', ['n'], default_val='n'), Slot('a'), Slot('b'), Slot('f')]), 1
-    if kind == 'logb':
-        return Node('logb', [Slot('b'), Slot('x')]), 0
-    if kind == 'mat2':
-        return Node('mat2', [Slot('a'), Slot('b'), Slot('c'), Slot('d')]), 0
-    ft = _get_func_tpl(kind)
-    if ft is not None:
-        fn, labels, defaults = ft
-        slots = []
-        for i in range(len(labels)):
-            dv = defaults[i] if (defaults and defaults[i] is not None) else ''
-            init_items = list(dv) if dv else []
-            slots.append(Slot(labels[i], init_items, default_val=dv))
-        return Node('call', slots, {'name': fn}), 0
-    # Generic 1-arg call fallback
-    return Node('call', [Slot('x')], {'name': str(kind)}), 0
+    import feedp
+    r = feedp._make_template_node(kind)
+    _evict_dp()
+    return r
 
-
-# ---------------------------------------------------------------------------
-# String -> 2D Tree Parser (for set_from_str, history recall, 2nd ENTRY)
-# ---------------------------------------------------------------------------
-def _split_top_args(s):
-    args = []
-    depth = 0
-    start = 0
-    for i in range(len(s)):
-        c = s[i]
-        if c in '([{':
-            depth += 1
-        elif c in ')]}':
-            if depth > 0:
-                depth -= 1
-        elif c == ',' and depth == 0:
-            args.append(s[start:i].strip())
-            start = i + 1
-    args.append(s[start:].strip())
-    return args
-
-def _find_match_close(s, i):
-    op = s[i]
-    cl = ')' if op == '(' else (']' if op == '[' else '}')
-    depth = 0
-    for j in range(i, len(s)):
-        if s[j] == op:
-            depth += 1
-        elif s[j] == cl:
-            depth -= 1
-            if depth == 0:
-                return j
-    return -1
-
-def _strip_outer_p(s):
-    s = s.strip()
-    while len(s) >= 2 and s[0] == '(' and _find_match_close(s, 0) == len(s) - 1:
-        s = s[1:-1].strip()
-    return s
 
 def _parse_into_slot(slot, text):
-    """Parse an expression string into structured 2D Slot/Node items."""
-    s = text.strip()
-    if not s:
-        return
-    # Split at top-level + / - / = / < / > / , / ; / -> / := / <= / >= / != first
-    n = len(s)
-    # Check 2x2 matrix literal [[a,b],[c,d]]
-    if s.startswith('[[') and s.endswith(']]') and _find_match_close(s, 0) == n - 1:
-        inner = s[1:-1].strip()
-        row_strs = _split_top_args(inner)
-        if len(row_strs) == 2 and all(r.startswith('[') and r.endswith(']') for r in row_strs):
-            r0 = _split_top_args(row_strs[0][1:-1])
-            r1 = _split_top_args(row_strs[1][1:-1])
-            if len(r0) == 2 and len(r1) == 2:
-                nd, _ = _make_template_node('mat2')
-                _parse_into_slot(nd.slots[0], r0[0])
-                _parse_into_slot(nd.slots[1], r0[1])
-                _parse_into_slot(nd.slots[2], r1[0])
-                _parse_into_slot(nd.slots[3], r1[1])
-                nd.parent_slot = slot
-                slot.items.append(nd)
-                return
-
-    # Scan left-to-right handling terms, fractions, powers, calls, and tokens
-    i = 0
-    while i < n:
-        c = s[i]
-        if c == ' ':
-            i += 1
-            continue
-        # Two-char operators
-        if i + 1 < n and s[i:i + 2] in ('<=', '>=', '!=', '->', '=>', ':='):
-            slot.items.append(s[i:i + 2])
-            i += 2
-            continue
-        if c == '\u2212':
-            slot.items.append('-')
-            i += 1
-            continue
-        if c == '\u03c0':
-            slot.items.append('pi')
-            i += 1
-            continue
-        if c == '\u221e':
-            slot.items.append('oo')
-            i += 1
-            continue
-        if c == '\u03b8':
-            slot.items.append('theta')
-            i += 1
-            continue
-        if c == '/':
-            # Wrap preceding term in slot into numerator, parse next factor as denominator
-            num_items, _ = _pop_preceding_term(slot, len(slot.items))
-            j = i + 1
-            while j < n and s[j] == ' ':
-                j += 1
-            den_str, next_i = _read_factor(s, j)
-            nd = Node('frac', [Slot('num', num_items), Slot('den')], parent_slot=slot)
-            _parse_into_slot(nd.slots[1], _strip_outer_p(den_str))
-            slot.items.append(nd)
-            i = next_i
-            continue
-        if c == '^':
-            base_items, _ = _pop_preceding_atom(slot, len(slot.items))
-            j = i + 1
-            while j < n and s[j] == ' ':
-                j += 1
-            exp_str, next_i = _read_factor(s, j)
-            nd = Node('pow', [Slot('base', base_items), Slot('exp')], parent_slot=slot)
-            _parse_into_slot(nd.slots[1], _strip_outer_p(exp_str))
-            slot.items.append(nd)
-            i = next_i
-            continue
-        if _is_alpha(c):
-            j = i
-            while j < n and (_is_alpha(s[j]) or _is_digit(s[j]) or s[j] == '_'):
-                j += 1
-            word = s[i:j]
-            # Check function call
-            if j < n and s[j] == '(':
-                end = _find_match_close(s, j)
-                if end > j:
-                    args = _split_top_args(s[j + 1:end])
-                    nd = _build_call_node(word, args)
-                    if nd is not None:
-                        nd.parent_slot = slot
-                        slot.items.append(nd)
-                        i = end + 1
-                        continue
-            if word in _WORD_TOKENS:
-                slot.items.append(word)
-            else:
-                for ch in word:
-                    slot.items.append(ch)
-            i = j
-            continue
-        slot.items.append(c)
-        i += 1
-
-def _read_factor(s, i):
-    n = len(s)
-    if i >= n:
-        return '', i
-    if s[i] == '(':
-        end = _find_match_close(s, i)
-        if end > i:
-            return s[i:end + 1], end + 1
-    j = i
-    if s[j] == '-':
-        j += 1
-    while j < n:
-        c = s[j]
-        if c in '([{':
-            end = _find_match_close(s, j)
-            if end > j:
-                j = end + 1
-                continue
-            break
-        if c in '+-*/=<> ,;)]}':
-            break
-        j += 1
-    return s[i:j], j
-
-def _build_call_node(name, args):
-    low = name.lower()
-    if low == 'sqrt' and len(args) == 1:
-        nd, _ = _make_template_node('sqrt')
-        _parse_into_slot(nd.slots[0], args[0])
-        return nd
-    if low == 'abs' and len(args) == 1:
-        nd, _ = _make_template_node('abs')
-        _parse_into_slot(nd.slots[0], args[0])
-        return nd
-    if low in ('integrate', 'int'):
-        if len(args) == 2:
-            nd, _ = _make_template_node('int')
-            nd.slots[1].items = []
-            _parse_into_slot(nd.slots[0], args[0])
-            _parse_into_slot(nd.slots[1], args[1] or 'x')
-            return nd
-        if len(args) == 4:
-            nd, _ = _make_template_node('defint')
-            nd.slots[3].items = []
-            _parse_into_slot(nd.slots[2], args[0])
-            _parse_into_slot(nd.slots[3], args[1] or 'x')
-            _parse_into_slot(nd.slots[0], args[2])
-            _parse_into_slot(nd.slots[1], args[3])
-            return nd
-    if low == 'diff' and len(args) in (2, 3):
-        nd, _ = _make_template_node('deriv')
-        nd.slots[0].items = []
-        _parse_into_slot(nd.slots[1], args[0])
-        _parse_into_slot(nd.slots[0], args[1] or 'x')
-        if len(args) == 3 and args[2].isdigit():
-            nd.meta['order'] = int(args[2])
-        return nd
-    if low in ('limit', 'lim') and len(args) >= 3:
-        nd, _ = _make_template_node('limit')
-        nd.slots[0].items = []
-        _parse_into_slot(nd.slots[2], args[0])
-        _parse_into_slot(nd.slots[0], args[1] or 'x')
-        tgt = args[2]
-        if len(args) >= 4:
-            d = args[3].strip().strip('"').strip("'")
-            if d in ('+', '-'):
-                tgt = tgt + d
-        _parse_into_slot(nd.slots[1], tgt)
-        return nd
-    if low == 'sum' and len(args) == 4:
-        nd, _ = _make_template_node('sum')
-        nd.slots[0].items = []
-        _parse_into_slot(nd.slots[3], args[0])
-        _parse_into_slot(nd.slots[0], args[1] or 'n')
-        _parse_into_slot(nd.slots[1], args[2])
-        _parse_into_slot(nd.slots[2], args[3])
-        return nd
-    if low in ('log', 'logb') and len(args) == 2:
-        nd, _ = _make_template_node('logb')
-        _parse_into_slot(nd.slots[1], args[0])
-        _parse_into_slot(nd.slots[0], args[1])
-        return nd
-    # General call node
-    ft = _get_func_tpl(low)
-    labels = ft[1] if ft is not None else tuple('arg' for _ in args)
-    slots = []
-    for idx in range(len(args)):
-        lbl = labels[idx] if idx < len(labels) else 'arg'
-        sl = Slot(lbl)
-        _parse_into_slot(sl, args[idx])
-        slots.append(sl)
-    if not slots:
-        slots.append(Slot('x'))
-    return Node('call', slots, {'name': name})
+    import feedp
+    feedp.parse_into_slot(slot, text)
+    _evict_dp()
 
 
 # ---------------------------------------------------------------------------

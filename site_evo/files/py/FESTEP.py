@@ -1,27 +1,37 @@
-import math;import sys;_PI=math.pi;_E=math.e;_CAS_MISS=False
-def _get_cas():
- global _CAS_MISS
+import gc;import math;import sys;_PI=math.pi;_E=math.e;_m=False;_g=False;_d=0;_b=None;_c=None
+def _a(b):
+ a=False
+ for m in b:
+  if sys.modules.get(m)is not None:del sys.modules[m];a=True
+ if a:gc.collect()
+def _n():
+ global _m
  if 'fecas' in sys.modules:return sys.modules.get('fecore'),sys.modules.get('fecas')
- if _CAS_MISS:return sys.modules.get('fecore'),None
+ if _m:return sys.modules.get('fecore'),None
  try:import fecore
  except ImportError:fecore=None
  try:import fecas
- except Exception:fecas=None;_CAS_MISS=True
+ except Exception:fecas=None;_m=True
  return fecore,fecas
-def _j(t):
- try:import fecore;return fecore.to_2d(fecore.parse_expr(str(t)))
+def _s2d(t):
+ if _g:return('__s2d__',str(t))
+ try:import feparse;import fefmt;return fefmt.to_2d(feparse.parse_expr(str(t)))
  except Exception:return('sym',str(t))
 def _ceval(s,am='rad'):
- _,a=_get_cas()
- if a is not None:
+ if _c and _b and _norm(s).replace(' ','')==_b:return _c
+ b=getattr(gc,'mem_free',None)is not None
+ if b:_a(('festfac','festalg','festcal','festlim','fenum'))
+ _,c=_n();a=None
+ if c is not None:
   try:
-   r=a.eval_cas(s,simplify=True,angle_mode=am)
-   if r.get('ok')and r.get('exact'):return r['exact']
+   r=c.eval_cas(s,simplify=True,angle_mode=am,want_forms=False)
+   if r.get('ok')and r.get('exact'):a=r['exact']
   except Exception:pass
- return None
-def _st(rule,text,bef,aft,sub=None):return{'rule':rule,'text':text,'before_2d':_j(bef)if bef is not None else None,'after_2d':_j(aft),'expr_str':str(aft),'substeps':sub if sub else[]}
-def _no(title='',prob='',msg='No steps for this one'):return{'has_steps':False,'title':title,'problem_2d':_j(prob)if prob else('sym',''),'answer_2d':('sym',msg),'answer_str':'','steps':[],'methods':[],'method_idx':0}
-def _ok(title,prob,ans,steps,methods=None,mi=0):return{'has_steps':True,'title':title,'problem_2d':_j(prob),'answer_2d':_j(ans),'answer_str':str(ans),'steps':steps,'methods':methods if methods else[title],'method_idx':mi}
+ if b:_a(('fecas','fesimp','fefac','fealg','fediff','fecalc','felim','fefmt','feparse','febase','fecore'))
+ return a
+def _st(rule,text,bef,aft,sub=None):return{'rule':rule,'text':text,'before_2d':_s2d(bef)if bef is not None else None,'after_2d':_s2d(aft),'expr_str':str(aft),'substeps':sub if sub else[]}
+def _no(title='',prob='',msg='No steps for this one'):return{'has_steps':False,'title':title,'problem_2d':_s2d(prob)if prob else('sym',''),'answer_2d':('sym',msg),'answer_str':'','steps':[],'methods':[],'method_idx':0}
+def _ok(title,prob,ans,steps,methods=None,mi=0):return{'has_steps':True,'title':title,'problem_2d':_s2d(prob),'answer_2d':_s2d(ans),'answer_str':str(ans),'steps':steps,'methods':methods if methods else[title],'method_idx':mi}
 def _gcd(a,b):
  a,b=abs(int(a)),abs(int(b))
  while b:a,b=b,a%b
@@ -109,29 +119,15 @@ def _pcall(s):
   if d==0 and k<len(s)-1:return None,None
  return(nm.lower(),_split(s[i+1:-1],','))if d==0 else(None,None)
 def _eval_num_str(expr,vm=None,am='rad'):
- vm=vm or{};_,fc=_get_cas()
- if fc is not None:
+ import fenum;v=fenum.eval_float(str(expr),vm,angle_mode=am)
+ if v is not None:return v
+ a=sys.modules.get('fecas')
+ if a is not None:
   try:
-   v=fc.eval_num(expr,vm,angle_mode=am)
-   if v is not None and not(math.isnan(v)or math.isinf(v)):return float(v)
+   r=a.eval_num(expr,vm or{},angle_mode=am)
+   if r is not None and not(math.isnan(r)or math.isinf(r)):return float(r)
   except Exception:pass
- s=_norm(expr);out,n=[],len(s)
- for i,c in enumerate(s):
-  out.append(c)
-  if i+1<n:
-   nx=s[i+1]
-   if(c.isdigit()or c==')')and(nx.isalpha()or nx=='('):
-    if not(c.isdigit()and nx in 'eE' and i+2<n and(s[i+2].isdigit()or s[i+2]in '+-')):out.append('*')
-   elif c==')' and nx.isdigit():out.append('*')
- sc=(_PI/180.0)if am=='deg' else 1.0;isc=(180.0/_PI)if am=='deg' else 1.0;ns={'__builtins__':{},'pi':_PI,'e':_E,'sqrt':math.sqrt,'abs':abs,'exp':math.exp,'ln':math.log,'log':lambda u,b=10.0:math.log(u)/math.log(b),'sin':lambda u:math.sin(u*sc),'cos':lambda u:math.cos(u*sc),'tan':lambda u:math.tan(u*sc),'sec':lambda u:1.0/math.cos(u*sc),'csc':lambda u:1.0/math.sin(u*sc),'cot':lambda u:math.cos(u*sc)/math.sin(u*sc),'asin':lambda u:math.asin(u)*isc,'acos':lambda u:math.acos(u)*isc,'atan':lambda u:math.atan(u)*isc,'arcsin':lambda u:math.asin(u)*isc,'arccos':lambda u:math.acos(u)*isc,'arctan':lambda u:math.atan(u)*isc}
- for k,v in vm.items():ns[k]=float(v)
- try:
-  r=eval(''.join(out).replace('^','**'),ns,{})
-  if isinstance(r,complex):
-   if abs(r.imag)>=1e-9:return None
-   r=r.real
-  r=float(r);return None if(math.isnan(r)or math.isinf(r))else r
- except Exception:return None
+ return None
 def _subv(s,var,repl):
  s=str(s);a,i,n,d=[],0,len(s),len(var)
  while i<n:
@@ -157,7 +153,7 @@ def _mmul(m1,m2):
  for v,e in m1:d[v]=d.get(v,0)+e
  for v,e in m2:d[v]=d.get(v,0)+e
  return tuple((v,d[v])for v in sorted(d)if d[v]>0)
-def _n(a,b):
+def _w(a,b):
  d=dict(a)
  for v,e in b:
   if d.get(v,0)<e:return None
@@ -240,7 +236,7 @@ class _MPoly:
  def dmon(a,q,mon):
   t,c={},[]
   for m in a.order:
-   b=_n(m,mon)
+   b=_w(m,mon)
    if b is None:return None
    t[b]=_qd(a.terms[m],q);c.append(b)
   return _MPoly(t,c)
@@ -320,87 +316,144 @@ def _ppoly(text):
   raise ValueError()
  try:r=pe();return r if pos[0]==L else None
  except Exception:return None
-def _alg():import festalg;return festalg
-def _i():import festcal;return festcal
-def factor_steps(expr_str):return _alg().factor_steps(expr_str)
-def poly_div_steps(ns,ds,var=None,mi=0):return _alg().poly_div_steps(ns,ds,var,mi)
-def _eq_steps(eq_s,var=None,mi=0,am="rad"):return _alg()._eq_steps(eq_s,var,mi,am)
-def _ineq_steps(is_,am="rad"):return _alg()._ineq_steps(is_,am)
-def _sys2_steps(e1,e2,mi=0):return _alg()._sys2_steps(e1,e2,mi)
-def deriv_steps(ex,v="x",order=1,am="rad"):return _i().deriv_steps(ex,v,order,am)
-def integral_steps(ex,v="x",lo=None,hi=None,am="rad"):return _i().integral_steps(ex,v,lo,hi,am)
-def limit_steps(ex,v="x",tgt="0",direc=None,am="rad"):return _i().limit_steps(ex,v,tgt,direc,am)
-def _fb_sum(ts,v,lo,hi):return _i()._fb_sum(ts,v,lo,hi)
-def _fb_taylor(ex,v="x",ctr="0",ord_s="4",am="rad"):return _i()._fb_taylor(ex,v,ctr,ord_s,am)
-def _f(a):
+def _s():import festfac;return festfac
+def _p():import festalg;return festalg
+def _q():import festcal;return festcal
+def _o():import festlim;return festlim
+def factor_steps(expr_str):return _s().factor_steps(expr_str)
+def poly_div_steps(ns,ds,var=None,mi=0):return _s().poly_div_steps(ns,ds,var,mi)
+def _eq_steps(eq_s,var=None,mi=0,am="rad"):return _p()._eq_steps(eq_s,var,mi,am)
+def _ineq_steps(is_,am="rad"):return _p()._ineq_steps(is_,am)
+def _sys2_steps(e1,e2,mi=0):return _p()._sys2_steps(e1,e2,mi)
+def deriv_steps(ex,v="x",order=1,am="rad"):return _q().deriv_steps(ex,v,order,am)
+def integral_steps(ex,v="x",lo=None,hi=None,am="rad"):return _q().integral_steps(ex,v,lo,hi,am)
+def limit_steps(ex,v="x",tgt="0",direc=None,am="rad"):return _o().limit_steps(ex,v,tgt,direc,am)
+def _fb_sum(ts,v,lo,hi):return _o()._fb_sum(ts,v,lo,hi)
+def _fb_taylor(ex,v="x",ctr="0",ord_s="4",am="rad"):return _o()._fb_taylor(ex,v,ctr,ord_s,am)
+def _i(a):
  if a in sys.modules:return sys.modules[a]
  try:return __import__(a)
  except ImportError:return None
-def explain_steps(text,env=None,method_idx=0,angle_mode='rad'):
- s=_norm(text).strip()
+def _f(d,e):
+ if not isinstance(d,dict):return d
+ uniq={}
+ def collect(obj):
+  if isinstance(obj,tuple)and len(obj)==2 and obj[0]=='__s2d__':uniq[obj[1]]=None;return
+  if isinstance(obj,dict):
+   for k in('problem_2d','answer_2d','before_2d','after_2d'):
+    v=obj.get(k)
+    if isinstance(v,tuple)and len(v)==2 and v[0]=='__s2d__':uniq[v[1]]=None
+   for k in('steps','substeps'):
+    a=obj.get(k)
+    if a:
+     for b in a:collect(b)
+ collect(d)
+ if not uniq:return d
+ c={}
+ try:
+  import feparse
+  for b in uniq:
+   try:c[b]=feparse.parse_expr(b)
+   except Exception:c[b]=None
+ except Exception:pass
+ if e:_a(('feparse','febase'))
+ specs={}
+ try:
+  import fefmt
+  for b in uniq:
+   a=c.get(b)
+   try:specs[b]=fefmt.to_2d(a)if a is not None else('sym',b)
+   except Exception:specs[b]=('sym',b)
+ except Exception:
+  for b in uniq:specs[b]=('sym',b)
+ c=None
+ if e:_a(('fefmt','febase','fecore'))
+ def replace(obj):
+  if isinstance(obj,dict):
+   for k in('problem_2d','answer_2d','before_2d','after_2d'):
+    v=obj.get(k)
+    if isinstance(v,tuple)and len(v)==2 and v[0]=='__s2d__':obj[k]=specs.get(v[1],('sym',v[1]))
+   for k in('steps','substeps'):
+    a=obj.get(k)
+    if a:
+     for b in a:replace(b)
+ replace(d);return d
+def _j(i,g,b,a):
+ s=_norm(i).strip()
  if not s:return _no()
- a,args=_pcall(s)
- if a=='factor' and args:return factor_steps(args[0])
- if a in('quo','rem','div','polydiv')and args and len(args)>=2:return poly_div_steps(args[0],args[1],args[2]if len(args)>=3 else None,method_idx)
- if a in('diff','deriv','d/dx')and args:return deriv_steps(args[0],args[1]if len(args)>=2 else 'x',int(float(args[2]))if len(args)>=3 else 1,angle_mode)
- if a in('integrate','int')and args:v=args[1]if len(args)>=2 else 'x';return integral_steps(args[0],v,args[2]if len(args)>=4 else None,args[3]if len(args)>=4 else None,angle_mode)
- if a in('limit','lim')and args and len(args)>=3:return limit_steps(args[0],args[1],args[2],args[3]if len(args)>=4 else None,angle_mode)
- if a in('sum','sigma','conv','ioc','taylor','series','taylor_sigma','seq'):
-  b=_f('fepksr')
-  if b is not None and hasattr(b,'series_steps'):
-   r=b.series_steps(s,env=env,angle_mode=angle_mode)
+ d,args=_pcall(s)
+ if d=='factor' and args:return factor_steps(args[0])
+ if d in('quo','rem','div','polydiv')and args and len(args)>=2:return poly_div_steps(args[0],args[1],args[2]if len(args)>=3 else None,b)
+ if d in('diff','deriv','d/dx')and args:return deriv_steps(args[0],args[1]if len(args)>=2 else 'x',int(float(args[2]))if len(args)>=3 else 1,a)
+ if d in('integrate','int')and args:v=args[1]if len(args)>=2 else 'x';return integral_steps(args[0],v,args[2]if len(args)>=4 else None,args[3]if len(args)>=4 else None,a)
+ if d in('limit','lim')and args and len(args)>=3:return limit_steps(args[0],args[1],args[2],args[3]if len(args)>=4 else None,a)
+ if d in('sum','sigma','conv','ioc','taylor','series','taylor_sigma','seq'):
+  e=_i('fepksr')
+  if e is not None and hasattr(e,'series_steps'):
+   r=e.series_steps(s,env=g,angle_mode=a)
    if r and r.get('has_steps'):return r
-  if a in('sum','sigma')and args and len(args)==4:return _fb_sum(args[0],args[1],args[2],args[3])
-  if a in('taylor','series')and args:return _fb_taylor(args[0],args[1]if len(args)>=2 else 'x',args[2]if len(args)>=3 else '0',args[3]if len(args)>=4 else '4',angle_mode)
+  if d in('sum','sigma')and args and len(args)==4:return _fb_sum(args[0],args[1],args[2],args[3])
+  if d in('taylor','series')and args:return _fb_taylor(args[0],args[1]if len(args)>=2 else 'x',args[2]if len(args)>=3 else '0',args[3]if len(args)>=4 else '4',a)
   return _no('Series',s)
- if a in('dot','cross','norm','proj','angle','line2p','lines','plane','vel','utangent','tanline','arclen','curvature','grad','gradient','partial','dblint'):
-  b=_f('fepkvc')
-  if b is not None and hasattr(b,'vector_steps'):
-   r=b.vector_steps(s,env=env,angle_mode=angle_mode)
+ if d in('dot','cross','norm','proj','angle','line2p','lines','plane','vel','utangent','tanline','arclen','curvature','grad','gradient','partial','dblint'):
+  e=_i('fepkvc')
+  if e is not None and hasattr(e,'vector_steps'):
+   r=e.vector_steps(s,env=g,angle_mode=a)
    if r and r.get('has_steps'):return r
   return _no('Vectors',s)
- if a in('dsolve','desolve','ode')or "y'" in s or 'dy/dx' in s:
-  b=_f('fepkde')
-  if b is not None and hasattr(b,'ode_steps'):
-   r=b.ode_steps(s,env=env,angle_mode=angle_mode)
+ if d in('dsolve','desolve','ode')or "y'" in s or 'dy/dx' in s:
+  e=_i('fepkde')
+  if e is not None and hasattr(e,'ode_steps'):
+   r=e.ode_steps(s,env=g,angle_mode=a)
    if r and r.get('has_steps'):return r
   return _no('Differential Equation',s)
- if a=='analyze' and args:
-  b=_f('fepkst')
-  if b is not None and hasattr(b,'analyze_func'):
-   an=b.analyze_func(args[0],angle_mode=angle_mode)
+ if d=='analyze' and args:
+  e=_i('fepkst')
+  if e is not None and hasattr(e,'analyze_func'):
+   an=e.analyze_func(args[0],angle_mode=a)
    if an and an.get('ok'):return _ok('Function Analysis',s,'Domain: '+an['domain'],[_st(l,vs,None,vs)for l,vs,_ in an['rows']],['Function Analysis'])
   return _no('Analyze',s)
- if a in('solve','csolve')and args:
+ if d in('solve','csolve')and args:
   a0=args[0].strip()
   if a0.startswith('[')and a0.endswith(']'):
-   e=_split(a0[1:-1],',')
-   if len(e)==2:
-    r=_sys2_steps(e[0],e[1],method_idx)
+   h=_split(a0[1:-1],',')
+   if len(h)==2:
+    r=_sys2_steps(h[0],h[1],b)
     if r:return r
   if len(args)>=2 and '=' in args[0]and '=' in args[1]:
-   r=_sys2_steps(args[0],args[1],method_idx)
+   r=_sys2_steps(args[0],args[1],b)
    if r:return r
   v=args[1].strip()if len(args)>=2 and not any(c in args[1]for c in '=<>')else None
   if any(o in a0 for o in('<=','>=','<','>')):
-   r=_ineq_steps(a0,angle_mode)
+   r=_ineq_steps(a0,a)
    if r:return r
-  r=_eq_steps(a0 if '=' in a0 else a0+' = 0',v,method_idx,angle_mode)
+  r=_eq_steps(a0 if '=' in a0 else a0+' = 0',v,b,a)
   if r:return r
- for f in(';',','):
-  if f in s:
-   d=_split(s,f)
-   if len(d)==2 and '=' in d[0]and '=' in d[1]:
-    r=_sys2_steps(d[0],d[1],method_idx)
+ for j in(';',','):
+  if j in s:
+   f=_split(s,j)
+   if len(f)==2 and '=' in f[0]and '=' in f[1]:
+    r=_sys2_steps(f[0],f[1],b)
     if r:return r
  if any(o in s for o in('<=','>=','<','>')):
-  r=_ineq_steps(s,angle_mode)
+  r=_ineq_steps(s,a)
   if r:return r
  if '=' in s:
-  r=_eq_steps(s,None,method_idx,angle_mode)
+  r=_eq_steps(s,None,b,a)
   if r:return r
- d=_split(s,'/')
- if len(d)==2:
-  r=poly_div_steps(d[0],d[1],None,method_idx)
+ f=_split(s,'/')
+ if len(f)==2:
+  r=poly_div_steps(f[0],f[1],None,b)
   if r and r.get('has_steps'):return r
  return _no('',s)
+def explain_steps(text,env=None,method_idx=0,angle_mode='rad',known_ans=None):
+ global _g,_d,_b,_c;_d+=1;a=(_d==1);c=a and(getattr(gc,'mem_free',None)is not None)
+ if a:_g=True;_b=_norm(text).replace(' ','')if known_ans else None;_c=str(known_ans)if known_ans else None
+ try:b=_j(text,env,method_idx,angle_mode)
+ finally:
+  _d-=1
+  if a:_g=False;_b=None;_c=None
+ if a:
+  if c:_a(('festfac','festalg','festcal','festlim','fepksr','fepkvc','fepkde','fepkst','fenum'))
+  b=_f(b,c)
+ return b

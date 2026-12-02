@@ -69,9 +69,9 @@ Because Chrome and Edge require a secure origin (`http://127.0.0.1` / `localhost
      python -B tools/evo/serve_site.py
      ```
    This starts `http://127.0.0.1:8765/` and opens `site_evo/index.html` in your browser automatically.
-2. Pick your optional add-on packs in the **Modular Pack Picker** (Core alone is ~363 KB; Full with all 4 packs is ~497 KB).
+2. Pick your optional add-on packs in the **Modular Pack Picker** (Core alone is ~387 KB across 32 small modules; Full with all 4 packs is ~512 KB across 36 modules).
 3. Plug in your TI-84 Evo using a **USB-C data cable**, turn it on (home screen), and close `connectevo.ti.com` if open in another tab.
-4. Click **Connect TI-84 Evo**, confirm memory target (`memtarget=0` RAM is default matching TI Connect Evo; optional `memtarget=1` Archive toggle available), and click **Install FlowEvo**.
+4. Click **Connect TI-84 Evo**, confirm memory target (`memtarget=0` RAM is default matching TI Connect Evo; optional `memtarget=1` Archive toggle available, and if calculator RAM fills up mid-transfer with Kermit `NM`, helper modules automatically switch to Flash Archive while keeping `FLOWEVO` in RAM), and click **Install FlowEvo**.
 
 ### Option 2: TI Connect™ Evo (`https://connectevo.ti.com/`) — Works 100% Offline Even on `file://`
 
@@ -174,38 +174,53 @@ python -B tests/evo/test_ui_and_web.py
 
 Every calculator module under `evo/` uses a filename of **at most 8 lowercase alphanumeric characters** (no underscores) so it maps 1:1 to a TI-84 Evo type-15 Python module name (`1..8` chars, starting with `A-Z`) and Python `import` name on TI-Python.
 
-### Core Modules (Always Installed — 17 small overlay modules, every file <= 27.7 KB minified)
+### Core Modules (Always Installed — 32 small overlay modules, every file <= 19 KB minified, `FLOWEVO` <= 10.5 KB)
 
-To stay comfortably inside the TI-84 Evo's constrained MicroPython heap (~124 KB runtime heap) without `MemoryError`, FlowEvo splits its core into small (`<= 28 KB` minified) on-demand overlay modules, packs bitmap fonts, themes, hints, and catalog data into flat binary/string tables, stores `Ans`/variables as plain strings (zero AST retention), and automatically evicts inactive engines via `sys.modules` + `gc.collect()` (with automatic low-memory UI swap and `MemoryError` retry). At startup, only `FLOWEVO`, `FEUI`, and `FEEDIT` load.
+To stay comfortably inside the TI-84 Evo's constrained MicroPython heap (~124 KB runtime heap) without `MemoryError`, FlowEvo splits its core into 32 tiny (`<= 19 KB` minified, with `FLOWEVO <= 10.5 KB`) staged on-demand overlay modules. Graph and Calculus Applications evaluate numeric expressions via pure-float RPN (`fenum`) without importing the CAS, symbolic evaluation runs in 3 strict stages (`feparse` -> solver -> `fefmt`) with automatic `sys.modules` eviction + `gc.collect()` (and automatic low-memory UI swap + `MemoryError` retry), and the WebSerial installer automatically falls back to Flash Archive (`memtarget=1`) for helper modules if calculator RAM fills up (`NM`) while keeping `FLOWEVO` in RAM.
 
 | Source File | TI-84 Evo Module | Minified `.py` | `.8xpy2` | Responsibility |
 |---|---|---:|---:|---|
-| `evo/flowevo.py` | `FLOWEVO` | 25,546 B | 25,646 B | Entry point (`main()`), `FlowEvoApp` controller, overlay memory manager, Home screen |
-| `evo/feui.py` | `FEUI` | 22,658 B | 22,749 B | 320×240 graphics (`ti_draw` + `ti_plotlib` fallback), packed binary fonts, 9 lazy themes, key normalization |
-| `evo/fe2d.py` | `FE2D` | 15,053 B | 15,144 B | 2D textbook math typesetter & renderer (lazy-loaded by `feui`) |
-| `evo/feedit.py` | `FEEDIT` | 25,770 B | 25,867 B | Live 2D textbook `MathEditor`, template boxes, and packed command hints |
-| `evo/fecore.py` | `FECORE` | 27,440 B | 27,537 B | Symbolic AST, exact rational/radical math, canonical constructors, basic calls |
-| `evo/feparse.py` | `FEPARSE` | 27,690 B | 27,790 B | Expression lexer/parser, `to_str`, `eval_complex`, `eval_num_ast`, `approx_str`, `to_2d`, poly utils |
-| `evo/fecas.py` | `FECAS` | 15,647 B | 15,741 B | Thin CAS router (`eval_cas`), F4 alternate forms, and lazy per-command pack loader |
-| `evo/fealg.py` | `FEALG` | 25,121 B | 25,215 B | Algebra CAS engine (expand, simplify, factor, partfrac, quo/rem, solve, systems, inequalities) |
-| `evo/fecalc.py` | `FECALC` | 24,419 B | 24,516 B | Calculus CAS engine (derivatives, indefinite/definite integrals, limits, sums, Taylor, Riemann) |
-| `evo/festep.py` | `FESTEP` | 15,205 B | 15,302 B | Step-by-step solver router (`explain_steps`) and shared polynomial/exact utilities |
-| `evo/festalg.py` | `FESTALG` | 25,106 B | 25,206 B | Factoring, polynomial division, equation, system & inequality step solvers |
-| `evo/festcal.py` | `FESTCAL` | 21,801 B | 21,901 B | Derivative, integral, limit, sum & Taylor step solvers |
-| `evo/fegrph.py` | `FEGRPH` | 25,362 B | 25,459 B | Core interactive 320×240 graph screen (uses `feparse` directly, zero top-level `fecas`) |
-| `evo/fegrx.py` | `FEGRX` | 21,488 B | 21,582 B | Extended graph modes, key points, area/minmax, value table & menu overlays |
-| `evo/feapps.py` | `FEAPPS` | 24,549 B | 24,646 B | Lightweight overlays: F1–F5 popovers, History, packed Catalog, Themes & Mode |
-| `evo/feappc.py` | `FEAPPC` | 18,799 B | 18,896 B | Steps viewer, Calculus Applications forms & `analyze(f)` screen |
-| `evo/feappp.py` | `FEAPPP` | 17,601 B | 17,698 B | Statistics & Probability screens (lazy-loaded on demand) |
+| `evo/flowevo.py` | `FLOWEVO` | 10,391 B | 10,491 B | Main FlowEvo app shell, staged memory manager, and screen router |
+| `evo/fectrl.py` | `FECTRL` | 14,090 B | 14,187 B | Cold-path session/eval controller and Calculus Applications math evaluator |
+| `evo/fehome.py` | `FEHOME` | 11,180 B | 11,277 B | Home console renderer, key handler, popover and What-next actions |
+| `evo/feui.py` | `FEUI` | 18,797 B | 18,888 B | 320x240 graphics (`ti_draw` + lazy `ti_plotlib` fallback), packed fonts & 9 lazy themes |
+| `evo/feplt.py` | `FEPLT` | 2,054 B | 2,148 B | Lazy `ti_plotlib` graphics adapter (loaded only when `ti_draw` is absent) |
+| `evo/fe2d.py` | `FE2D` | 15,053 B | 15,144 B | 2D textbook math typesetter and renderer (lazy-loaded by `feui`) |
+| `evo/feedit.py` | `FEEDIT` | 17,817 B | 17,914 B | Live 2D textbook math input editor and editable slot/node tree |
+| `evo/feedp.py` | `FEEDP` | 8,682 B | 8,776 B | Packed command hints, 2D template builders & string-to-slot parser (lazy) |
+| `evo/fenum.py` | `FENUM` | 4,978 B | 5,072 B | Pure-float RPN expression compiler & evaluator for Graph/Apps (no CAS) |
+| `evo/fecore.py` | `FECORE` | 18,906 B | 19,003 B | Symbolic AST, exact rational math, symbolic fast-path calls & canonical constructors |
+| `evo/febase.py` | `FEBASE` | 11,997 B | 12,094 B | Radicals, exact trig/log tables, complex/numeric AST evaluation |
+| `evo/feparse.py` | `FEPARSE` | 13,140 B | 13,240 B | Expression lexer and recursive-descent AST parser |
+| `evo/fefmt.py` | `FEFMT` | 9,435 B | 9,529 B | Symbolic-to-string, approximate decimal, and 2D spec formatters |
+| `evo/fecas.py` | `FECAS` | 15,024 B | 15,118 B | 3-stage CAS router (`parse` -> `solve` -> `format`) with automatic eviction |
+| `evo/fesimp.py` | `FESIMP` | 11,738 B | 11,835 B | Polynomial ring helpers, expand, simplify, fractions & rational linear solver |
+| `evo/fefac.py` | `FEFAC` | 8,581 B | 8,675 B | Univariate/multivariate factoring, poly division, complete square & `partfrac` |
+| `evo/fealg.py` | `FEALG` | 11,600 B | 11,694 B | Algebra CAS solver: equations, systems, inequalities, and matrices |
+| `evo/fediff.py` | `FEDIFF` | 1,966 B | 2,063 B | Standalone symbolic differentiation engine (used by `fecas`/`fecalc`/`felim`) |
+| `evo/fecalc.py` | `FECALC` | 12,988 B | 13,085 B | Calculus CAS integration engine: indefinite and definite integrals |
+| `evo/felim.py` | `FELIM` | 11,669 B | 11,763 B | Calculus limits, finite/infinite sums, Taylor series, and Riemann sums |
+| `evo/festep.py` | `FESTEP` | 16,125 B | 16,222 B | Step-by-step solver router, shared helpers, and staged 2D formatter |
+| `evo/festfac.py` | `FESTFAC` | 9,587 B | 9,687 B | Factoring and polynomial division step-by-step solver |
+| `evo/festalg.py` | `FESTALG` | 15,880 B | 15,980 B | Equations, quadratic, linear systems, and inequality step solver |
+| `evo/festcal.py` | `FESTCAL` | 14,943 B | 15,043 B | Derivative and integral step-by-step solver |
+| `evo/festlim.py` | `FESTLIM` | 7,971 B | 8,071 B | Limit, sum, and Taylor expansion step-by-step solver |
+| `evo/fegrph.py` | `FEGRPH` | 18,523 B | 18,620 B | Core interactive 320x240 graph screen (uses `fenum`, decoupled from CAS) |
+| `evo/fegrx.py` | `FEGRX` | 11,082 B | 11,176 B | Extended graph modes, key points, area/minmax, and overlays |
+| `evo/fegrut.py` | `FEGRUT` | 15,040 B | 15,137 B | Graph menus, prompts, value table, and mode parsing |
+| `evo/fepop.py` | `FEPOP` | 9,633 B | 9,727 B | F1-F5/math `PopoverMenu`, popup widget & pack availability checks |
+| `evo/feapps.py` | `FEAPPS` | 15,263 B | 15,360 B | Lightweight overlays: History, Catalog, Themes, and Mode screens |
+| `evo/feappc.py` | `FEAPPC` | 12,375 B | 12,472 B | Steps viewer, Calculus Applications forms, and Analyze screen |
+| `evo/feappp.py` | `FEAPPP` | 16,556 B | 16,653 B | Statistics and Probability screens (lazy-loaded on demand) |
 
-### Optional Modular Packs (133,449 B total `.8xpy2` / 133,061 B minified `.py`)
+### Optional Modular Packs (128,049 B total `.8xpy2` / 127,661 B minified `.py`)
 
 | Pack ID | Source File | TI-84 Evo Module | Minified `.py` | `.8xpy2` | Capabilities |
 |---|---|---|---:|---:|---|
-| `series` | `evo/fepksr.py` | `FEPKSR` | 30,965 B | 31,062 B | Convergence tests, interval of convergence, Taylor series in sigma notation, sequences & recurrences |
-| `vectors` | `evo/fepkvc.py` | `FEPKVC` | 30,544 B | 30,641 B | Dot/cross products, projections, 3D lines & planes, space curves `r(t)`, arc length, curvature, gradients, multiple integrals |
-| `diffeq` | `evo/fepkde.py` | `FEPKDE` | 29,312 B | 29,409 B | Separable, 1st-order linear, and 2nd-order constant-coefficient ODEs, IVPs, and `slope_at` for slope fields |
-| `stats` | `evo/fepkst.py` | `FEPKST` | 42,240 B | 42,337 B | `analyze_func` curve analysis, 5-number summaries, regressions (`lin`/`quad`/`exp`/`pow`/`ln` + `r²`), Normal/t/χ²/Binomial/Poisson & tests |
+| `series` | `evo/fepksr.py` | `FEPKSR` | 30,453 B | 30,550 B | Convergence tests, interval of convergence, Taylor series in sigma notation, sequences & recurrences |
+| `vectors` | `evo/fepkvc.py` | `FEPKVC` | 29,547 B | 29,644 B | Dot/cross products, projections, 3D lines & planes, space curves `r(t)`, arc length, curvature, gradients, multiple integrals |
+| `diffeq` | `evo/fepkde.py` | `FEPKDE` | 28,069 B | 28,166 B | Separable, 1st-order linear, and 2nd-order constant-coefficient ODEs, IVPs, and `slope_at` for slope fields |
+| `stats` | `evo/fepkst.py` | `FEPKST` | 39,592 B | 39,689 B | `analyze_func` curve analysis, 5-number summaries, regressions (`lin`/`quad`/`exp`/`pow`/`ln` + `r²`), Normal/t/χ²/Binomial/Poisson & tests |
 
 ### Shared `spec2d` Contract & MicroPython/CircuitPython Rules
 

@@ -1,10 +1,25 @@
 # festep.py - FlowEvo Textbook Step-by-Step Solver (CircuitPython / TI-Python)
+import gc
 import math
 import sys
 
 _PI = math.pi
 _E = math.e
 _CAS_MISS = False
+_DEFER_2D = False
+_STEP_DEPTH = 0
+_KNOWN_PROB = None
+_KNOWN_ANS = None
+
+
+def _evict_step_mods(names):
+    freed = False
+    for m in names:
+        if sys.modules.get(m) is not None:
+            del sys.modules[m]
+            freed = True
+    if freed:
+        gc.collect()
 
 
 def _get_cas():
@@ -26,23 +41,34 @@ def _get_cas():
 
 
 def _s2d(t):
+    if _DEFER_2D:
+        return ('__s2d__', str(t))
     try:
-        import fecore
-        return fecore.to_2d(fecore.parse_expr(str(t)))
+        import feparse
+        import fefmt
+        return fefmt.to_2d(feparse.parse_expr(str(t)))
     except Exception:
         return ('sym', str(t))
 
 
 def _ceval(s, am='rad'):
+    if _KNOWN_ANS and _KNOWN_PROB and _norm(s).replace(' ', '') == _KNOWN_PROB:
+        return _KNOWN_ANS
+    hw = getattr(gc, 'mem_free', None) is not None
+    if hw:
+        _evict_step_mods(('festfac', 'festalg', 'festcal', 'festlim', 'fenum'))
     _, fc = _get_cas()
+    ans = None
     if fc is not None:
         try:
-            r = fc.eval_cas(s, simplify=True, angle_mode=am)
+            r = fc.eval_cas(s, simplify=True, angle_mode=am, want_forms=False)
             if r.get('ok') and r.get('exact'):
-                return r['exact']
+                ans = r['exact']
         except Exception:
             pass
-    return None
+    if hw:
+        _evict_step_mods(('fecas', 'fesimp', 'fefac', 'fealg', 'fediff', 'fecalc', 'felim', 'fefmt', 'feparse', 'febase', 'fecore'))
+    return ans
 
 
 def _st(rule, text, bef, aft, sub=None):
@@ -245,48 +271,19 @@ def _pcall(s):
 
 
 def _eval_num_str(expr, vm=None, am='rad'):
-    vm = vm or {}
-    _, fc = _get_cas()
+    import fenum
+    v = fenum.eval_float(str(expr), vm, angle_mode=am)
+    if v is not None:
+        return v
+    fc = sys.modules.get('fecas')
     if fc is not None:
         try:
-            v = fc.eval_num(expr, vm, angle_mode=am)
-            if v is not None and not (math.isnan(v) or math.isinf(v)):
-                return float(v)
+            r = fc.eval_num(expr, vm or {}, angle_mode=am)
+            if r is not None and not (math.isnan(r) or math.isinf(r)):
+                return float(r)
         except Exception:
             pass
-    s = _norm(expr)
-    out, n = [], len(s)
-    for i, c in enumerate(s):
-        out.append(c)
-        if i + 1 < n:
-            nx = s[i + 1]
-            if (c.isdigit() or c == ')') and (nx.isalpha() or nx == '('):
-                if not (c.isdigit() and nx in 'eE' and i + 2 < n and (s[i + 2].isdigit() or s[i + 2] in '+-')):
-                    out.append('*')
-            elif c == ')' and nx.isdigit():
-                out.append('*')
-    sc = (_PI / 180.0) if am == 'deg' else 1.0
-    isc = (180.0 / _PI) if am == 'deg' else 1.0
-    ns = {
-        '__builtins__': {}, 'pi': _PI, 'e': _E, 'sqrt': math.sqrt, 'abs': abs, 'exp': math.exp,
-        'ln': math.log, 'log': lambda u, b=10.0: math.log(u) / math.log(b),
-        'sin': lambda u: math.sin(u * sc), 'cos': lambda u: math.cos(u * sc), 'tan': lambda u: math.tan(u * sc),
-        'sec': lambda u: 1.0 / math.cos(u * sc), 'csc': lambda u: 1.0 / math.sin(u * sc), 'cot': lambda u: math.cos(u * sc) / math.sin(u * sc),
-        'asin': lambda u: math.asin(u) * isc, 'acos': lambda u: math.acos(u) * isc, 'atan': lambda u: math.atan(u) * isc,
-        'arcsin': lambda u: math.asin(u) * isc, 'arccos': lambda u: math.acos(u) * isc, 'arctan': lambda u: math.atan(u) * isc,
-    }
-    for k, v in vm.items():
-        ns[k] = float(v)
-    try:
-        r = eval(''.join(out).replace('^', '**'), ns, {})
-        if isinstance(r, complex):
-            if abs(r.imag) >= 1e-9:
-                return None
-            r = r.real
-        r = float(r)
-        return None if (math.isnan(r) or math.isinf(r)) else r
-    except Exception:
-        return None
+    return None
 
 
 def _subv(s, var, repl):
@@ -624,6 +621,10 @@ def _ppoly(text):
 
 # ---- Lazy Sub-Module Delegators ----
 
+def _fac():
+    import festfac
+    return festfac
+
 def _alg():
     import festalg
     return festalg
@@ -632,11 +633,15 @@ def _cal():
     import festcal
     return festcal
 
+def _lim():
+    import festlim
+    return festlim
+
 def factor_steps(expr_str):
-    return _alg().factor_steps(expr_str)
+    return _fac().factor_steps(expr_str)
 
 def poly_div_steps(ns, ds, var=None, mi=0):
-    return _alg().poly_div_steps(ns, ds, var, mi)
+    return _fac().poly_div_steps(ns, ds, var, mi)
 
 def _eq_steps(eq_s, var=None, mi=0, am="rad"):
     return _alg()._eq_steps(eq_s, var, mi, am)
@@ -654,16 +659,16 @@ def integral_steps(ex, v="x", lo=None, hi=None, am="rad"):
     return _cal().integral_steps(ex, v, lo, hi, am)
 
 def limit_steps(ex, v="x", tgt="0", direc=None, am="rad"):
-    return _cal().limit_steps(ex, v, tgt, direc, am)
+    return _lim().limit_steps(ex, v, tgt, direc, am)
 
 def _fb_sum(ts, v, lo, hi):
-    return _cal()._fb_sum(ts, v, lo, hi)
+    return _lim()._fb_sum(ts, v, lo, hi)
 
 def _fb_taylor(ex, v="x", ctr="0", ord_s="4", am="rad"):
-    return _cal()._fb_taylor(ex, v, ctr, ord_s, am)
+    return _lim()._fb_taylor(ex, v, ctr, ord_s, am)
 
 # =========================================================================
-# 7. MAIN ENTRY POINT WITH GRACEFUL OPTIONAL PACK LOADING
+# 7. MAIN ENTRY POINT WITH GRACEFUL OPTIONAL PACK LOADING & STAGED 2D RESOLUTION
 # =========================================================================
 
 def _try_pack(nm):
@@ -675,7 +680,78 @@ def _try_pack(nm):
         return None
 
 
-def explain_steps(text, env=None, method_idx=0, angle_mode='rad'):
+def _resolve_deferred_2d(res, hw):
+    if not isinstance(res, dict):
+        return res
+    uniq = {}
+
+    def collect(obj):
+        if isinstance(obj, tuple) and len(obj) == 2 and obj[0] == '__s2d__':
+            uniq[obj[1]] = None
+            return
+        if isinstance(obj, dict):
+            for k in ('problem_2d', 'answer_2d', 'before_2d', 'after_2d'):
+                v = obj.get(k)
+                if isinstance(v, tuple) and len(v) == 2 and v[0] == '__s2d__':
+                    uniq[v[1]] = None
+            for k in ('steps', 'substeps'):
+                lst = obj.get(k)
+                if lst:
+                    for it in lst:
+                        collect(it)
+
+    collect(res)
+    if not uniq:
+        return res
+
+    # Phase A: Parse unique strings into ASTs via feparse, then evict feparse
+    asts = {}
+    try:
+        import feparse
+        for txt in uniq:
+            try:
+                asts[txt] = feparse.parse_expr(txt)
+            except Exception:
+                asts[txt] = None
+    except Exception:
+        pass
+    if hw:
+        _evict_step_mods(('feparse', 'febase'))
+
+    # Phase B: Format ASTs into 2D specs via fefmt, then evict fefmt + fecore
+    specs = {}
+    try:
+        import fefmt
+        for txt in uniq:
+            a = asts.get(txt)
+            try:
+                specs[txt] = fefmt.to_2d(a) if a is not None else ('sym', txt)
+            except Exception:
+                specs[txt] = ('sym', txt)
+    except Exception:
+        for txt in uniq:
+            specs[txt] = ('sym', txt)
+    asts = None
+    if hw:
+        _evict_step_mods(('fefmt', 'febase', 'fecore'))
+
+    def replace(obj):
+        if isinstance(obj, dict):
+            for k in ('problem_2d', 'answer_2d', 'before_2d', 'after_2d'):
+                v = obj.get(k)
+                if isinstance(v, tuple) and len(v) == 2 and v[0] == '__s2d__':
+                    obj[k] = specs.get(v[1], ('sym', v[1]))
+            for k in ('steps', 'substeps'):
+                lst = obj.get(k)
+                if lst:
+                    for it in lst:
+                        replace(it)
+
+    replace(res)
+    return res
+
+
+def _explain_dispatch(text, env, method_idx, angle_mode):
     s = _norm(text).strip()
     if not s:
         return _no()
@@ -764,3 +840,27 @@ def explain_steps(text, env=None, method_idx=0, angle_mode='rad'):
         if r and r.get('has_steps'):
             return r
     return _no('', s)
+
+
+def explain_steps(text, env=None, method_idx=0, angle_mode='rad', known_ans=None):
+    global _DEFER_2D, _STEP_DEPTH, _KNOWN_PROB, _KNOWN_ANS
+    _STEP_DEPTH += 1
+    top = (_STEP_DEPTH == 1)
+    hw = top and (getattr(gc, 'mem_free', None) is not None)
+    if top:
+        _DEFER_2D = True
+        _KNOWN_PROB = _norm(text).replace(' ', '') if known_ans else None
+        _KNOWN_ANS = str(known_ans) if known_ans else None
+    try:
+        res = _explain_dispatch(text, env, method_idx, angle_mode)
+    finally:
+        _STEP_DEPTH -= 1
+        if top:
+            _DEFER_2D = False
+            _KNOWN_PROB = None
+            _KNOWN_ANS = None
+    if top:
+        if hw:
+            _evict_step_mods(('festfac', 'festalg', 'festcal', 'festlim', 'fepksr', 'fepkvc', 'fepkde', 'fepkst', 'fenum'))
+        res = _resolve_deferred_2d(res, hw)
+    return res

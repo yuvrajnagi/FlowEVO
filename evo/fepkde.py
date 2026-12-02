@@ -133,47 +133,12 @@ def _to_py_expr(expr_str):
 
 
 def _make_ode_eval(expr_str, angle_mode='rad'):
-    code_str = _to_py_expr(expr_str)
-    try:
-        code_obj = compile(code_str, '<ode>', 'eval')
-    except Exception:
+    import fenum
+    s = _norm_ode_text(expr_str).replace("y''", 'y2').replace("y'", 'y1')
+    cf = fenum.compile_float(s)
+    if cf is None:
         return None
-    scale = (_PI / 180.0) if angle_mode == 'deg' else 1.0
-    ns = {
-        '__builtins__': {},
-        'pi': _PI, 'e': _E,
-        'sin': lambda u: math.sin(u * scale),
-        'cos': lambda u: math.cos(u * scale),
-        'tan': lambda u: math.tan(u * scale),
-        'sec': lambda u: 1.0 / math.cos(u * scale),
-        'csc': lambda u: 1.0 / math.sin(u * scale),
-        'cot': lambda u: math.cos(u * scale) / math.sin(u * scale),
-        'asin': math.asin, 'acos': math.acos, 'atan': math.atan,
-        'arcsin': math.asin, 'arccos': math.acos, 'arctan': math.atan,
-        'sqrt': math.sqrt, 'abs': abs, 'exp': math.exp,
-        'ln': math.log, 'log': lambda u, b=10.0: math.log(u) / math.log(b),
-    }
-
-    def ev(xv, yv=0.0, y1=0.0, y2=0.0):
-        ns['x'] = float(xv)
-        ns['y'] = float(yv)
-        ns['_Y1_'] = float(y1)
-        ns['_Y2_'] = float(y2)
-        try:
-            v = eval(code_obj, ns, {})
-            if isinstance(v, complex):
-                if abs(v.imag) < 1e-9:
-                    v = v.real
-                else:
-                    return None
-            v = float(v)
-            if math.isnan(v) or math.isinf(v):
-                return None
-            return v
-        except Exception:
-            return None
-
-    return ev
+    return lambda xv, yv=0.0, y1=0.0, y2=0.0: fenum.eval_float(cf, {'x': float(xv), 'y': float(yv), 'y1': float(y1), 'y2': float(y2)}, angle_mode=angle_mode)
 
 
 def _split_top(s, sep):

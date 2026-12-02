@@ -20,43 +20,14 @@ def _get_fepkst():
         return None
 
 
-def _fmt_short(v, sig=5):
-    if v is None:
-        return "none"
-    try:
-        if math.isnan(v) or math.isinf(v):
-            return "undef"
-    except Exception:
-        return str(v)
-    if abs(v) < 1e-11:
-        return "0"
-    a = abs(v)
-    if a >= 1e6 or a < 1e-4:
-        return ("{0:." + str(max(1, sig - 1)) + "e}").format(v).replace("e+0", "e").replace("e+", "e").replace("e-0", "e-")
-    dec = max(0, min(5, sig - 1 - int(math.floor(math.log10(a)))))
-    s = ("{0:." + str(dec) + "f}").format(v)
-    if "." in s:
-        s = s.rstrip("0").rstrip(".")
-    return "0" if s == "-0" else s
+_fmt_short = feui._fmt_short
+_draw_pack_missing = feui._draw_pack_missing
 
 
 def _k2ch(k):
     if len(k) == 1 and 32 <= ord(k) < 127:
         return k
     return {"neg": "-", "var_x": "x", "lparen": "(", "rparen": ")", "comma": ","}.get(k, "")
-
-
-def _draw_pack_missing(hdr, feature, th):
-    feui.draw_chrome_header(hdr, "Pack Missing", th)
-    feui.fill_rrect(16, 58, W - 32, 98, 7, th["card_bg"])
-    feui.draw_rrect(16, 58, W - 32, 98, 7, th["border"])
-    feui.draw_text(28, 70, "Pack not installed", th["error"], "md", bold=True)
-    y = 92
-    for ln in feui.wrap_text(feature + " requires the Stats, Probability & Analyze pack (FEPKST).", W - 56, "sm"):
-        feui.draw_text(28, y, ln, th["fg"], "sm")
-        y += 13
-    feui.draw_text(28, 136, "Install FEPKST via FlowEvo Installer", th["muted"], "sm")
-    feui.draw_softkeys(["", "", "", "", "back"], -1, th)
 
 
 class StatsScreen:
@@ -77,8 +48,8 @@ class StatsScreen:
         txt, self.editing, self.buf = self.buf.strip(), False, ""
         if not txt:
             return True
-        import feparse
-        v = feparse.eval_num_ast(txt, {}, env=self.app.env, angle_mode=self.app.angle_mode)
+        import fenum
+        v = fenum.eval_float(txt, None, env=self.app.env, angle_mode=self.app.angle_mode)
         if v is None or math.isnan(v) or math.isinf(v):
             self.err = "Not a number"
             return False
@@ -329,7 +300,7 @@ class StatsScreen:
         r = self.fit
         feui.draw_chrome_header("FIT  " + str(r.get("name", "")).upper(), "FlowEvo", th)
         feui.draw_text(12, HDR_H + 5, r.get("name", "") + "  y = " + r.get("form", ""), th["accent"], "md", bold=True)
-        _draw_spec2d_top(_safe_spec2d(r.get("eq", "")), 12, HDR_H + 26, W - 24, th["fg"], th, "md", "center", 42)
+        feui.draw_spec2d_top(("sym", str(r.get("eq", ""))), 12, HDR_H + 26, W - 24, th["fg"], th, "md", "center", 42)
         ys_y = 112
         if r.get("r") is not None:
             feui.draw_text(14, ys_y, "r = " + _fmt_short(r["r"], 5), th["fg"], "md")
@@ -434,8 +405,8 @@ class ProbScreen:
         self.editing = False
         fs = self._fields()
         if 0 <= self.fsel < len(fs):
-            import feparse
-            v = feparse.eval_num_ast(self.buf, {}, env=self.app.env, angle_mode=self.app.angle_mode)
+            import fenum
+            v = fenum.eval_float(self.buf, None, env=self.app.env, angle_mode=self.app.angle_mode)
             if v is not None and not math.isnan(v) and not math.isinf(v):
                 self.P[self.tid or self.DISTS[self.di][0]][fs[self.fsel][0]] = float(v)
         self.buf = ""

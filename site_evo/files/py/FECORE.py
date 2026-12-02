@@ -12,60 +12,7 @@ def isqrt_floor(n):
   y=(x+n//x)>>1
   if y>=x:return x
   x=y
-def iroot_exact(n,k):
- if n<0 or k<=0:return-1
- if n<=1 or k==1:return n
- if k==2:r=isqrt_floor(n);return r if r*r==n else-1
- b,c=1,1<<((n.bit_length()+k-1)//k+1)
- while b<=c:
-  a=(b+c)>>1;p=a**k
-  if p==n:return a
-  if p<n:b=a+1
-  else:c=a-1
- return-1
-def prime_factors_int(n,limit=10000):
- if n<=0:return None
- f={}
- while(n&1)==0:f[2]=f.get(2,0)+1;n>>=1
- d=3
- while d*d<=n and d<=limit:
-  while n%d==0:f[d]=f.get(d,0)+1;n//=d
-  d+=2
- if n>1:
-  if d>limit and n>limit*limit:return None
-  f[n]=f.get(n,0)+1
- return f
-def simplify_radical_int(n,k=2):
- if n<=1:return(n,1)
- r=iroot_exact(n,k)
- if r>=0:return(r,1)
- c=prime_factors_int(n,2000)
- if c is None:return(1,n)
- a,b=1,1
- for p,e in c.items():
-  q,d=divmod(e,k)
-  if q:a*=p**q
-  if d:b*=p**d
- return(a,b)
-def exact_log_rat(p1,q1,p2,q2):
- if p1<=0 or q1<=0 or p2<=0 or q2<=0 or p2==q2:return None
- if p1==q1:return(0,1)
- fs=[prime_factors_int(v)for v in(p1,q1,p2,q2)]
- if any(x is None for x in fs):return None
- ex,eb={},{}
- for p,e in fs[0].items():ex[p]=ex.get(p,0)+e
- for p,e in fs[1].items():ex[p]=ex.get(p,0)-e
- for p,e in fs[2].items():eb[p]=eb.get(p,0)+e
- for p,e in fs[3].items():eb[p]=eb.get(p,0)-e
- ex={p:e for p,e in ex.items()if e};eb={p:e for p,e in eb.items()if e}
- if not eb or set(ex.keys())!=set(eb.keys()):return None
- a=None
- for p,d in ex.items():
-  f=eb[p];g=igcd(d,f);c,b=d//g,f//g
-  if b<0:c,b=-c,-b
-  if a is None:a=(c,b)
-  elif a!=(c,b):return None
- return a
+def iroot_exact(n,k):import febase;return febase.iroot_exact(n,k)
 def _format_float(val,digits=6):
  if math.isnan(val)or math.isinf(val):return None
  if val==0.0:return '0'
@@ -73,30 +20,29 @@ def _format_float(val,digits=6):
  if a>=1e10 or a<1e-4:return s.replace('e+0','e').replace('e+','e').replace('e-0','e-')
  if 'e' not in s and '.' in s:s=s.rstrip('0').rstrip('.')
  return '0' if s=='-0' else s
-def exact_sci_parts(num,den=1):
- if num==0:return('0',0)
- d=(num<0)^(den<0);num,den=abs(num),abs(den);g=igcd(num,den);num//=g;den//=g;a=b=0
- while(den&1)==0:den>>=1;a+=1
- while den%5==0:den//=5;b+=1
- if den!=1:return None
- k=a if a>b else b
- if k>a:num*=1<<(k-a)
- elif k>b:num*=5**(k-b)
- s=str(num);e=len(s)-1-k;c=s.rstrip('0')
- if len(c)>12:return None
- m=c if len(c)==1 else c[0]+'.'+c[1:];return(('-'+m)if d else m,e)
+def _skey(e):
+ t=e.tag
+ if t in('int','flt'):return str(e.v)
+ if t=='rat':return '%d/%d'%(e.p,e.q)
+ if t=='sym':return e.name
+ if t=='str':return e.text
+ if t=='pow':return _skey(e.base)+'^'+_skey(e.exp)
+ if t=='mul':return '*'.join(_skey(x)for x in e.factors)
+ if t=='add':return '+'.join(_skey(x)for x in e.terms)
+ if t=='call':return e.name+'('+','.join(_skey(x)for x in e.args)+')'
+ return t
 class Expr:
  __slots__=();tag='expr'
- def __add__(a,o):return mk_add((a,_j(o)))
- def __radd__(a,o):return mk_add((_j(o),a))
- def __sub__(a,o):return mk_add((a,mk_neg(_j(o))))
- def __rsub__(a,o):return mk_add((_j(o),mk_neg(a)))
- def __mul__(a,o):return mk_mul((a,_j(o)))
- def __rmul__(a,o):return mk_mul((_j(o),a))
- def __truediv__(a,o):return mk_div(a,_j(o))
- def __rtruediv__(a,o):return mk_div(_j(o),a)
- def __pow__(a,o):return mk_pow(a,_j(o))
- def __rpow__(a,o):return mk_pow(_j(o),a)
+ def __add__(a,o):return mk_add((a,_a(o)))
+ def __radd__(a,o):return mk_add((_a(o),a))
+ def __sub__(a,o):return mk_add((a,mk_neg(_a(o))))
+ def __rsub__(a,o):return mk_add((_a(o),mk_neg(a)))
+ def __mul__(a,o):return mk_mul((a,_a(o)))
+ def __rmul__(a,o):return mk_mul((_a(o),a))
+ def __truediv__(a,o):return mk_div(a,_a(o))
+ def __rtruediv__(a,o):return mk_div(_a(o),a)
+ def __pow__(a,o):return mk_pow(a,_a(o))
+ def __rpow__(a,o):return mk_pow(_a(o),a)
  def __neg__(a):return mk_neg(a)
  def __pos__(a):return a
  def __repr__(a):return to_str(a)
@@ -150,26 +96,19 @@ class Rel(Expr):
  def __hash__(a):return a._h
 def Eq(lhs,rhs):return Rel('=',lhs,rhs)
 def Ineq(op,lhs,rhs):return Rel(op,lhs,rhs)
-class Vec(Expr):
- __slots__=('items','_h');tag='vec'
- def __init__(a,items):a.items=tuple(items);a._h=hash(('v',a.items))
- def __eq__(a,o):return isinstance(o,Vec)and a._h==o._h and a.items==o.items
+class _i(Expr):
+ __slots__=('items','_h')
+ def __init__(a,items):a.items=tuple(items);a._h=hash((a.tag,a.items))
+ def __eq__(a,o):return type(o)is type(a)and a._h==o._h and a.items==o.items
  def __hash__(a):return a._h
+class Vec(_i):tag='vec'
+class Lst(_i):tag='lst'
+List=Lst
+class Set(_i):tag='set'
 class Mat(Expr):
  __slots__=('rows','_h');tag='mat'
  def __init__(a,rows):a.rows=tuple(tuple(r)for r in rows);a._h=hash(('m',a.rows))
  def __eq__(a,o):return isinstance(o,Mat)and a._h==o._h and a.rows==o.rows
- def __hash__(a):return a._h
-class Lst(Expr):
- __slots__=('items','_h');tag='lst'
- def __init__(a,items):a.items=tuple(items);a._h=hash(('l',a.items))
- def __eq__(a,o):return isinstance(o,Lst)and a._h==o._h and a.items==o.items
- def __hash__(a):return a._h
-List=Lst
-class Set(Expr):
- __slots__=('items','_h');tag='set'
- def __init__(a,items):a.items=tuple(items);a._h=hash(('S',a.items))
- def __eq__(a,o):return isinstance(o,Set)and a._h==o._h and a.items==o.items
  def __hash__(a):return a._h
 class Str(Expr):
  __slots__=('text',);tag='str'
@@ -177,7 +116,7 @@ class Str(Expr):
  def __eq__(a,o):return isinstance(o,Str)and a.text==o.text
  def __hash__(a):return hash(('T',a.text))
 ZERO=Int(0);ONE=Int(1);NEG_ONE=Int(-1);TWO=Int(2);HALF=Rat(1,2);NEG_HALF=Rat(-1,2);PI=Sym('pi');E=Sym('e');I=Sym('i');OO=Sym('oo');NEG_OO=Mul((NEG_ONE,OO));UNDEF=Sym('undef');CONST_NAMES={'pi','e','i','oo','undef'}
-def _j(x):
+def _a(x):
  if isinstance(x,Expr):return x
  if isinstance(x,int):return Int(x)
  if isinstance(x,float):return Flt(x)
@@ -200,24 +139,17 @@ def mk_rat(p,q=1):
  if p==0:return ZERO
  if q<0:p,q=-p,-q
  g=igcd(p,q);p//=g;q//=g;return Int(p)if q==1 else Rat(p,q)
-def _n(a,b):
+def _num_add(a,b):
  if a.tag=='flt' or b.tag=='flt':return Flt(num_val(a)+num_val(b))
  e,c=num_as_rat(a);f,d=num_as_rat(b);return mk_rat(e*d+f*c,c*d)
-def _f(a,b):
+def _num_mul(a,b):
  if a.tag=='flt' or b.tag=='flt':return Flt(num_val(a)*num_val(b))
  c,d=num_as_rat(a);e,f=num_as_rat(b);return mk_rat(c*e,d*f)
-def _num_neg(a):
- if a.tag=='int':return Int(-a.v)
- if a.tag=='rat':return Rat(-a.p,a.q)
- if a.tag=='flt':return Flt(-a.v)
- return mk_mul((NEG_ONE,a))
-def _H(a):
+def _num_neg(a):t=a.tag;return Int(-a.v)if t=='int' else(Rat(-a.p,a.q)if t=='rat' else(Flt(-a.v)if t=='flt' else mk_mul((NEG_ONE,a))))
+def _f(a):
  if is_zero(a):return UNDEF
- if a.tag=='int':return mk_rat(1,a.v)
- if a.tag=='rat':return mk_rat(a.q,a.p)
- if a.tag=='flt':return Flt(1.0/a.v)
- return mk_pow(a,NEG_ONE)
-def _i(e):
+ t=a.tag;return mk_rat(1,a.v)if t=='int' else(mk_rat(a.q,a.p)if t=='rat' else(Flt(1.0/a.v)if t=='flt' else mk_pow(a,NEG_ONE)))
+def _as_complex_pair(e):
  if is_num(e):return(e,ZERO)
  if e==I:return(ZERO,ONE)
  if e.tag=='mul' and len(e.factors)==2 and is_num(e.factors[0])and e.factors[1]==I:return(ZERO,e.factors[0])
@@ -228,42 +160,30 @@ def _i(e):
     if b==I:return(a,ONE)
     if b.tag=='mul' and len(b.factors)==2 and is_num(b.factors[0])and b.factors[1]==I:return(a,b.factors[0])
  return None
-def _y(b,c):
+def _c(b,c):
  if is_zero(c):return b
  a=I if is_one(c)else Mul((c,I));return a if is_zero(b)else Add((b,a))
-def has_sym(e,name):
+def _j(e):
  t=e.tag
- if t=='sym':return e.name==name
- if t=='add':return any(has_sym(x,name)for x in e.terms)
- if t=='mul':return any(has_sym(x,name)for x in e.factors)
- if t=='pow':return has_sym(e.base,name)or has_sym(e.exp,name)
- if t=='call':return any(has_sym(x,name)for x in e.args)
- if t=='rel':return has_sym(e.lhs,name)or has_sym(e.rhs,name)
- if t in('lst','vec','set'):return any(has_sym(x,name)for x in e.items)
- if t=='mat':return any(has_sym(c,name)for r in e.rows for c in r)
- return False
+ if t=='add':return e.terms
+ if t=='mul':return e.factors
+ if t=='pow':return(e.base,e.exp)
+ if t=='call':return e.args
+ if t=='rel':return(e.lhs,e.rhs)
+ if t in('lst','vec','set'):return e.items
+ if t=='mat':return tuple(c for r in e.rows for c in r)
+ return()
+def has_sym(e,name):return(e.name==name)if e.tag=='sym' else any(has_sym(x,name)for x in _j(e))
 def free_vars(e,out=None):
  if out is None:out=set()
  t=e.tag
  if t=='sym':
   if e.name not in CONST_NAMES and e.name!='C':out.add(e.name)
- elif t=='add':
-  for x in e.terms:free_vars(x,out)
- elif t=='mul':
-  for x in e.factors:free_vars(x,out)
- elif t=='pow':free_vars(e.base,out);free_vars(e.exp,out)
- elif t=='call':
-  if e.name in('integrate','sum','limit','riemann')and len(e.args)>=2 and e.args[1].tag=='sym':
-   b=free_vars(e.args[0]);b.discard(e.args[1].name);out.update(b)
-   for a in e.args[2:]:free_vars(a,out)
-  else:
-   for a in e.args:free_vars(a,out)
- elif t=='rel':free_vars(e.lhs,out);free_vars(e.rhs,out)
- elif t in('lst','vec','set'):
-  for x in e.items:free_vars(x,out)
- elif t=='mat':
-  for r in e.rows:
-   for c in r:free_vars(c,out)
+ elif t=='call' and e.name in('integrate','sum','limit','riemann')and len(e.args)>=2 and e.args[1].tag=='sym':
+  b=free_vars(e.args[0]);b.discard(e.args[1].name);out.update(b)
+  for a in e.args[2:]:free_vars(a,out)
+ else:
+  for x in _j(e):free_vars(x,out)
  return out
 def subst(e,var_name,val):
  t=e.tag
@@ -276,22 +196,10 @@ def subst(e,var_name,val):
   if e.name in('integrate','sum','limit')and len(e.args)>=2 and e.args[1].tag=='sym' and e.args[1].name==var_name:return Call(e.name,(e.args[0],e.args[1])+tuple(subst(a,var_name,val)for a in e.args[2:]))
   return eval_call_basic(e.name,tuple(subst(a,var_name,val)for a in e.args))
  if t=='rel':return Rel(e.op,subst(e.lhs,var_name,val),subst(e.rhs,var_name,val))
- if t=='lst':return Lst(tuple(subst(x,var_name,val)for x in e.items))
- if t=='vec':return Vec(tuple(subst(x,var_name,val)for x in e.items))
- if t=='set':return Set(tuple(subst(x,var_name,val)for x in e.items))
+ if t in('lst','vec','set'):return type(e)(tuple(subst(x,var_name,val)for x in e.items))
  if t=='mat':return Mat(tuple(tuple(subst(c,var_name,val)for c in r)for r in e.rows))
  return e
-def expr_size(e):
- t=e.tag
- if t in('int','rat','flt','sym','str'):return 1
- if t=='add':return 1+sum(expr_size(x)for x in e.terms)
- if t=='mul':return 1+sum(expr_size(x)for x in e.factors)
- if t=='pow':return 1+expr_size(e.base)+expr_size(e.exp)
- if t=='call':return 1+sum(expr_size(x)for x in e.args)
- if t=='rel':return 1+expr_size(e.lhs)+expr_size(e.rhs)
- if t in('lst','vec','set'):return 1+sum(expr_size(x)for x in e.items)
- if t=='mat':return 1+sum(expr_size(c)for r in e.rows for c in r)
- return 1
+def expr_size(e):return 1+sum(expr_size(x)for x in _j(e))
 def mk_neg(e):
  if is_num(e):return _num_neg(e)
  if e==UNDEF:return UNDEF
@@ -309,11 +217,11 @@ def mk_div(a,b):
  if is_zero(a):return ZERO
  if is_one(b):return a
  if is_neg_one(b):return mk_neg(a)
- if is_num(a)and is_num(b):return _f(a,_H(b))
- g,f=_i(a),_i(b)
- if g is not None and f is not None and not is_zero(f[1]):h,i=g;d,e=f;c=_n(_f(d,d),_f(e,e));j=_f(_n(_f(h,d),_f(i,e)),_H(c));k=_f(_n(_f(i,d),_num_neg(_f(h,e))),_H(c));return _y(j,k)
+ if is_num(a)and is_num(b):return _num_mul(a,_f(b))
+ g,f=_as_complex_pair(a),_as_complex_pair(b)
+ if g is not None and f is not None and not is_zero(f[1]):h,i=g;d,e=f;c=_num_add(_num_mul(d,d),_num_mul(e,e));j=_num_mul(_num_add(_num_mul(h,d),_num_mul(i,e)),_f(c));k=_num_mul(_num_add(_num_mul(i,d),_num_neg(_num_mul(h,e))),_f(c));return _c(j,k)
  return mk_mul((a,mk_pow(b,NEG_ONE)))
-def _s(p,q,n):
+def _pow_exact_int(p,q,n):
  if n==0:return ONE
  if n<0:
   if p==0:return UNDEF
@@ -323,25 +231,7 @@ def _s(p,q,n):
  if q==1 and abs(p)==1:return ONE if(p==1 or(n&1)==0)else NEG_ONE
  if max(abs(p).bit_length(),q.bit_length())*n>6000:return None
  return mk_rat(p**n,q**n)
-def _q(p,q,a,b):
- if p==0:return ZERO if a>0 else UNDEF
- if p<0:
-  p=-p
-  if(b&1)==1:d=_q(p,q,a,b);return None if d is None else(mk_neg(d)if(a&1)else d)
-  if b==2:d=_q(p,q,a,b);return None if d is None else mk_mul((mk_pow(I,Int(a)),d))
-  return None
- if a<0:p,q,a=q,p,-a
- h,f=divmod(a,b);l,m=simplify_radical_int(p,b);n,o=simplify_radical_int(q,b)
- if m==1 and o==1:
-  r=_s(l,n,a)
-  if r is not None:return r
- if f*max(p.bit_length(),q.bit_length())<200 and(b-f)*q.bit_length()<200:
-  i=(p**f)*(q**(b-f));j,e=simplify_radical_int(i,b);g=_s(p,q,h)
-  if g is None:return None
-  c=_f(g,mk_rat(j,q))
-  if e==1:return c
-  k=Pow(Int(e),Rat(1,b));return k if is_one(c)else Mul((c,k))
- return None
+def _pow_exact_rat(p,q,a,b):import febase;return febase._pow_exact_rat(p,q,a,b)
 def mk_pow(base,exp):
  if base==UNDEF or exp==UNDEF:return UNDEF
  if is_zero(exp):return UNDEF if(is_zero(base)or is_inf(base))else ONE
@@ -366,10 +256,10 @@ def mk_pow(base,exp):
   if j==1:return OO
   if j==-1:return ZERO
  if is_exact_num(base)and exp.tag=='int':
-  r=_s(*num_as_rat(base),exp.v)
+  r=_pow_exact_int(*num_as_rat(base),exp.v)
   if r is not None:return r
  if is_exact_num(base)and exp.tag=='rat':
-  r=_q(*num_as_rat(base),exp.p,exp.q)
+  r=_pow_exact_rat(*num_as_rat(base),exp.p,exp.q)
   if r is not None:return r
  if is_num(base)and is_num(exp)and(base.tag=='flt' or exp.tag=='flt'):
   e,d=num_val(base),num_val(exp)
@@ -382,7 +272,7 @@ def mk_pow(base,exp):
   try:return Flt(e**d)
   except Exception:return UNDEF
  if exp.tag=='int' and abs(exp.v)<=12:
-  l=_i(base)
+  l=_as_complex_pair(base)
   if l is not None and not is_zero(l[1]):
    if exp.v<0:return mk_div(ONE,mk_pow(base,Int(-exp.v)))
    b,a,k=ONE,base,exp.v
@@ -393,14 +283,14 @@ def mk_pow(base,exp):
    return b
  if base.tag=='pow':
   if exp.tag=='int' or base.base==E:return mk_pow(base.base,mk_mul((base.exp,exp)))
-  if is_exact_num(base.base)and not is_neg_num(base.base)and is_exact_num(base.exp)and is_exact_num(exp):return mk_pow(base.base,_f(base.exp,exp))
+  if is_exact_num(base.base)and not is_neg_num(base.base)and is_exact_num(base.exp)and is_exact_num(exp):return mk_pow(base.base,_num_mul(base.exp,exp))
  if base.tag=='mul' and exp.tag=='int':return mk_mul([mk_pow(f,exp)for f in base.factors])
  if base.tag=='mul' and exp.tag=='rat' and is_exact_num(base.factors[0]):
   c=base.factors[0]
   if not is_neg_num(c)and not is_one(c):g=base.factors[1]if len(base.factors)==2 else Mul(base.factors[1:]);return mk_mul((mk_pow(c,exp),Pow(g,exp)))
  return Pow(base,exp)
-_I={'sin':1,'cos':2,'sec':3,'csc':4,'tan':5,'cot':6}
-def _B(e):
+_g={'sin':1,'cos':2,'sec':3,'csc':4,'tan':5,'cot':6}
+def _d(e):
  t=e.tag
  if t in('int','rat','flt'):return(0,0,'')
  if e==PI:return(1,0,'pi')
@@ -409,14 +299,14 @@ def _B(e):
  if t=='pow':
   a=e.base.tag
   if e.base==PI:return(1,0,'pi')
-  if e.base==E:return(3,0,to_str(e.exp))
+  if e.base==E:return(3,0,_skey(e.exp))
   if a=='sym':return(2,0,e.base.name)
-  if is_exact_num(e.base):return(4,0,to_str(e))
-  if a=='call':return(4,_I.get(e.base.name,10),to_str(e))
-  if a=='add':return(5,expr_size(e.base),to_str(e))
- if t=='call':return(4,_I.get(e.name,10),to_str(e))
- if t=='add':return(5,expr_size(e),to_str(e))
- return(6,0,to_str(e))
+  if is_exact_num(e.base):return(4,0,_skey(e))
+  if a=='call':return(4,_g.get(e.base.name,10),_skey(e))
+  if a=='add':return(5,expr_size(e.base),_skey(e))
+ if t=='call':return(4,_g.get(e.name,10),_skey(e))
+ if t=='add':return(5,expr_size(e),_skey(e))
+ return(6,0,_skey(e))
 def mk_mul(factors):
  flat=[]
  for f in factors:
@@ -430,7 +320,7 @@ def mk_mul(factors):
    if g or any(r==UNDEF or is_inf(r)for r in flat):return UNDEF
    return ZERO
   if f==OO:g=1
-  elif is_num(f):a=_f(a,f)
+  elif is_num(f):a=_num_mul(a,f)
   else:e.append(f)
  if g:
   if is_zero(a):return UNDEF
@@ -438,13 +328,13 @@ def mk_mul(factors):
  if len(e)>=2:
   n,h,q=None,[],0
   for f in e:
-   m=_i(f)
+   m=_as_complex_pair(f)
    if m is not None:
     q+=1
     if n is None:n=m
-    else:u,w=n;x,y=m;n=(_n(_f(u,x),_num_neg(_f(w,y))),_n(_f(u,y),_f(w,x)))
+    else:u,w=n;x,y=m;n=(_num_add(_num_mul(u,x),_num_neg(_num_mul(w,y))),_num_add(_num_mul(u,y),_num_mul(w,x)))
    else:h.append(f)
-  if q>=2:return mk_mul([a,_y(n[0],n[1])]+h)
+  if q>=2:return mk_mul([a,_c(n[0],n[1])]+h)
  d,i,j={},[],[]
  for f in e:
   b,o=(f.base,f.exp)if f.tag=='pow' else(f,ONE)
@@ -456,7 +346,7 @@ def mk_mul(factors):
   z=1
   for v in j:z*=v
   k,l=simplify_radical_int(z,2)
-  if k!=1:a=_f(a,Int(k))
+  if k!=1:a=_num_mul(a,Int(k))
   if l!=1:
    s=Int(l)
    if s in d:d[s]=mk_add((d[s],HALF))
@@ -465,17 +355,17 @@ def mk_mul(factors):
   o=d[b]
   if is_zero(o):continue
   p=mk_pow(b,o)
-  if is_num(p):a=_f(a,p)
+  if is_num(p):a=_num_mul(a,p)
   elif p.tag=='mul':
    for t in p.factors:
-    if is_num(t):a=_f(a,t)
+    if is_num(t):a=_num_mul(a,t)
     else:c.append(t)
   else:c.append(p)
  if is_zero(a):return ZERO
  if len(c)==1 and c[0].tag=='add' and not is_one(a):
-  m=_i(c[0])
-  if m is not None:return _y(_f(a,m[0]),_f(a,m[1]))
- c.sort(key=_B)
+  m=_as_complex_pair(c[0])
+  if m is not None:return _c(_num_mul(a,m[0]),_num_mul(a,m[1]))
+ c.sort(key=_d)
  if g:c.append(OO)
  if not c:return a
  if not is_one(a):c.insert(0,a)
@@ -484,10 +374,10 @@ def _split_coeff(term):
  if is_num(term):return(term,None)
  if term.tag=='mul' and is_num(term.factors[0]):a=term.factors[1]if len(term.factors)==2 else Mul(term.factors[1:]);return(term.factors[0],a)
  return(ONE,term)
-def _p(e):
+def _b(e):
  _,a=_split_coeff(e)
  if a is None:return(1,0,'~',0,0,'')
- if a==I or(has_sym(a,'i')and not free_vars(a)):return(2,0,'~i',0,1,to_str(a))
+ if a==I or(has_sym(a,'i')and not free_vars(a)):return(2,0,'~i',0,1,_skey(a))
  j=a.tag
  if j=='sym':
   if a.name in CONST_NAMES:return(1,-1,a.name,0,0,a.name)
@@ -506,9 +396,9 @@ def _p(e):
     if h is not None:
      k=True;i=int(h*100);g+=i
      if b is None or f.base.name<b:b,d=f.base.name,i
-  if k:return(0,-g,b or 'z',-d,0,to_str(a))
- if j=='call' and a.name=='O':return(3,0,'~O',0,0,to_str(a))
- return(0,0,'~',0,0,to_str(a))
+  if k:return(0,-g,b or 'z',-d,0,_skey(a))
+ if j=='call' and a.name=='O':return(3,0,'~O',0,0,_skey(a))
+ return(0,0,'~',0,0,_skey(a))
 def mk_add(terms):
  g=[]
  for t in terms:
@@ -522,8 +412,8 @@ def mk_add(terms):
   if k==1:j=True;continue
   if k==-1:h=True;continue
   c,d=_split_coeff(t)
-  if d is None:e=_n(e,c)if f else c;f=True
-  elif d in a:a[d]=_n(a[d],c)
+  if d is None:e=_num_add(e,c)if f else c;f=True
+  elif d in a:a[d]=_num_add(a[d],c)
   else:a[d]=c;i.append(d)
  if j and h:return UNDEF
  if j:return OO
@@ -535,170 +425,44 @@ def mk_add(terms):
  if f and not is_zero(e):b.append(e)
  if not b:return ZERO
  if len(b)==1:return b[0]
- b.sort(key=_p)
+ b.sort(key=_b)
  if len(b)==2:
-  l,m=_p(b[0]),_p(b[1]);n,_=_split_coeff(b[0]);o,_=_split_coeff(b[1])
+  l,m=_b(b[0]),_b(b[1]);n,_=_split_coeff(b[0]);o,_=_split_coeff(b[1])
   if l[4]==0 and m[4]==0 and is_neg_num(n)and not is_neg_num(o):b[0],b[1]=b[1],b[0]
  return Add(b)
-def _x(p,q):
- p=p%(2*q)
- if p==0 or p==q:return ZERO
- b=1
- if p>q:p,b=2*q-p,-1
- if 2*p>q:p=q-p
- g=igcd(p,q);p//=g;q//=g;a=None
- if(p,q)==(1,2):a=ONE
- elif(p,q)==(1,6):a=HALF
- elif(p,q)==(1,4):a=HALF*Pow(TWO,HALF)
- elif(p,q)==(1,3):a=HALF*Pow(Int(3),HALF)
- elif(p,q)==(1,12):a=Rat(1,4)*(Pow(Int(6),HALF)-Pow(TWO,HALF))
- elif(p,q)==(5,12):a=Rat(1,4)*(Pow(Int(6),HALF)+Pow(TWO,HALF))
- return None if a is None else(mk_neg(a)if b<0 else a)
-def _D(a):
- if is_zero(a):return(0,1)
- if a==PI:return(1,1)
- if a.tag=='mul' and len(a.factors)==2 and is_exact_num(a.factors[0])and a.factors[1]==PI:return num_as_rat(a.factors[0])
- return None
-def _J(a,d,b='rad'):
- e=None
- if b=='deg' and is_exact_num(d):p,q=num_as_rat(d);g=igcd(p,180*q);e=(p//g,(180*q)//g)
- elif b=='rad':e=_D(d)
- if e is None:return None
- p,q=e;s=_x(p,q)if a in('sin','tan','csc','cot')else None;c=_x(q-2*p,2*q)if a in('cos','tan','sec','cot')else None
- if a=='sin':return s
- if a=='cos':return c
- if a=='tan' and s is not None and c is not None:return UNDEF if is_zero(c)else mk_div(s,c)
- if a=='cot' and s is not None and c is not None:return UNDEF if is_zero(s)else mk_div(c,s)
- if a=='csc' and s is not None:return UNDEF if is_zero(s)else mk_div(ONE,s)
- if a=='sec' and c is not None:return UNDEF if is_zero(c)else mk_div(ONE,c)
- return None
-def _G(b,a,angle_mode='rad'):
- def _ret(p,q):
-  if angle_mode=='deg':return mk_rat(p*180,q)
-  return ZERO if p==0 else mk_rat(p,q)*PI
- e=HALF*Pow(TWO,HALF);d=HALF*Pow(Int(3),HALF);f=Rat(1,3)*Pow(Int(3),HALF);g=Pow(Int(3),HALF)
- if b=='asin':
-  for k,c in((ZERO,(0,1)),(HALF,(1,6)),(e,(1,4)),(d,(1,3)),(ONE,(1,2))):
-   if a==k:return _ret(*c)
-   if a==mk_neg(k):return _ret(-c[0],c[1])
- elif b=='acos':
-  for k,c in((ONE,(0,1)),(d,(1,6)),(e,(1,4)),(HALF,(1,3)),(ZERO,(1,2)),(NEG_HALF,(2,3)),(mk_neg(e),(3,4)),(mk_neg(d),(5,6)),(NEG_ONE,(1,1))):
-   if a==k:return _ret(*c)
- elif b=='atan':
-  if is_inf(a)==1:return _ret(1,2)
-  if is_inf(a)==-1:return _ret(-1,2)
-  for k,c in((ZERO,(0,1)),(f,(1,6)),(ONE,(1,4)),(g,(1,3))):
-   if a==k:return _ret(*c)
-   if a==mk_neg(k):return _ret(-c[0],c[1])
- return None
-_K={'arcsin':'asin','arccos':'acos','arctan':'atan'}
-def eval_call_basic(name,args,angle_mode='rad'):
- name=_K.get(name,name)
- if name=='exp' and len(args)==1:return mk_pow(E,args[0])
- if name=='sqrt' and len(args)==1:return mk_pow(args[0],HALF)
- if name=='log' and len(args)==2:name='logb'
- if name=='ln' and len(args)==1:
-  a=args[0]
-  if a==ONE:return ZERO
-  if a==E:return ONE
-  if a.tag=='pow' and a.base==E:return a.exp
-  if is_zero(a):return NEG_OO
-  if is_inf(a)==1:return OO
-  if a.tag=='flt':return UNDEF if a.v<=0 else Flt(math.log(a.v))
-  if a.tag=='rat' and a.p==1 and a.q>1:return mk_neg(Call('ln',(Int(a.q),)))
-  return Call('ln',(a,))
- if name=='log' and len(args)==1:
-  a=args[0]
-  if a==ONE:return ZERO
-  if a==Int(10):return ONE
-  if a.tag=='pow' and a.base==Int(10):return a.exp
-  if is_exact_num(a)and not is_neg_num(a)and not is_zero(a):
-   r=exact_log_rat(*num_as_rat(a),10,1)
-   if r is not None:return mk_rat(*r)
-  if a.tag=='flt':return UNDEF if a.v<=0 else Flt(math.log10(a.v))
-  return Call('log',(a,))
- if name=='logb' and len(args)==2:
-  x,b=args
-  if x==ONE:return ZERO
-  if x==b:return ONE
-  if x.tag=='pow' and x.base==b:return x.exp
-  if is_exact_num(x)and is_exact_num(b):
-   r=exact_log_rat(*num_as_rat(x),*num_as_rat(b))
-   if r is not None:return mk_rat(*r)
-  if x.tag=='flt' or b.tag=='flt':
-   g,f=num_val(x),num_val(b)
-   if g is not None and f is not None and g>0 and f>0 and f!=1.0:return Flt(math.log(g)/math.log(f))
-  if b==E:return eval_call_basic('ln',(x,),angle_mode)
-  if b==Int(10):return eval_call_basic('log',(x,),angle_mode)
-  return Call('logb',(x,b))
- if name=='abs' and len(args)==1:
-  a=args[0]
-  if is_num(a):return _num_neg(a)if is_neg_num(a)else a
-  d=_i(a)
-  if d is not None and not is_zero(d[1]):return mk_pow(_n(_f(d[0],d[0]),_f(d[1],d[1])),HALF)
-  if is_inf(a):return OO
-  if a.tag=='call' and a.name=='abs':return a
-  if a.tag=='mul' and is_num(a.factors[0])and is_neg_num(a.factors[0]):return Call('abs',(mk_neg(a),))
-  return Call('abs',(a,))
- if name=='fact' and len(args)==1:
-  a=args[0]
-  if a.tag=='int' and 0<=a.v<=200:
-   r=1
-   for k in range(2,a.v+1):r*=k
-   return Int(r)
-  return Call('fact',(a,))
- if name in('floor','ceil')and len(args)==1:
-  a=args[0]
-  if a.tag=='int':return a
-  if a.tag=='rat':return Int(a.p//a.q if name=='floor' else-((-a.p)//a.q))
-  if a.tag=='flt':return Int(math.floor(a.v)if name=='floor' else math.ceil(a.v))
-  return Call(name,(a,))
- if name in('sin','cos','tan','csc','sec','cot')and len(args)==1:
-  a=args[0];e=_J(name,a,angle_mode)
-  if e is not None:return e
-  if a.tag=='flt':
-   c=math.radians(a.v)if angle_mode=='deg' else a.v
-   if name in('sin','cos','tan'):return Flt(getattr(math,name)(c))
-   v=math.sin(c)if name=='csc' else(math.cos(c)if name=='sec' else math.tan(c));return UNDEF if abs(v)<1e-15 else Flt(1.0/v)
-  if a.tag=='mul' and is_num(a.factors[0])and is_neg_num(a.factors[0]):h=mk_neg(a);return Call(name,(h,))if name in('cos','sec')else mk_neg(Call(name,(h,)))
-  return Call(name,(a,))
- if name in('asin','acos','atan')and len(args)==1:
-  a=args[0];e=_G(name,a,angle_mode)
-  if e is not None:return e
-  if a.tag=='flt':
-   v=a.v
-   if name!='atan':
-    if abs(v)>1.0:
-     if abs(v)<1.0+1e-12:v=1.0 if v>0 else-1.0
-     else:return UNDEF
-   r=getattr(math,name)(v);return Flt(math.degrees(r)if angle_mode=='deg' else r)
-  return Call(name,(a,))
- if name in('sinh','cosh','tanh')and len(args)==1:
-  a=args[0]
-  if is_zero(a):return ONE if name=='cosh' else ZERO
-  if a.tag=='flt':return Flt(getattr(math,name)(a.v))
-  return Call(name,(a,))
- return Call(name,args)
 _EXTRA_FUNCS=set()
 def register_func_name(name):_EXTRA_FUNCS.add(name)
-def parse_expr(text,angle_mode="rad"):import feparse;return feparse.parse_expr(text,angle_mode)
-def parse_expr_info(text,angle_mode="rad"):import feparse;return feparse.parse_expr_info(text,angle_mode)
-def to_str(expr,is_antideriv=False):import feparse;return feparse.to_str(expr,is_antideriv)
-def eval_complex(expr,var_map=None,angle_mode="rad"):import feparse;return feparse.eval_complex(expr,var_map,angle_mode)
-def approx_str(expr,digits=6,angle_mode="rad"):import feparse;return feparse.approx_str(expr,digits,angle_mode)
-def to_2d(expr,is_antideriv=False):import feparse;return feparse.to_2d(expr,is_antideriv)
-def _r_add(a,b):import feparse;return feparse._r_add(a,b)
-def _r_sub(a,b):import feparse;return feparse._r_sub(a,b)
-def _r_mul(a,b):import feparse;return feparse._r_mul(a,b)
-def _r_div(a,b):import feparse;return feparse._r_div(a,b)
-def poly1_add(a,b):import feparse;return feparse.poly1_add(a,b)
-def poly1_mul(a,b):import feparse;return feparse.poly1_mul(a,b)
-def poly1_deg(p):import feparse;return feparse.poly1_deg(p)
-def poly1_divmod(a,b):import feparse;return feparse.poly1_divmod(a,b)
-def poly1_gcd(a,b):import feparse;return feparse.poly1_gcd(a,b)
-def expr_to_poly_1var(e,v):import feparse;return feparse.expr_to_poly_1var(e,v)
-def poly1_to_expr(p,v):import feparse;return feparse.poly1_to_expr(p,v)
-def _monom_mul(m1,m2):import feparse;return feparse._monom_mul(m1,m2)
-def expr_to_mpoly(e):import feparse;return feparse.expr_to_mpoly(e)
-def mpoly_to_expr(mp):import feparse;return feparse.mpoly_to_expr(mp)
-def eval_num_ast(expr_or_text,var_map=None,env=None,angle_mode="rad"):import feparse;return feparse.eval_num_ast(expr_or_text,var_map,env,angle_mode)
+def simplify_radical_int(n,k=2):import febase;return febase.simplify_radical_int(n,k)
+def eval_call_basic(name,args,angle_mode='rad'):
+ name={'arcsin':'asin','arccos':'acos','arctan':'atan'}.get(name,name)
+ if len(args)==1:
+  a=args[0]
+  if name=='exp':return mk_pow(E,a)
+  if name=='sqrt':return mk_pow(a,HALF)
+  if name=='ln':
+   if a==ONE:return ZERO
+   if a==E:return ONE
+   if a.tag=='pow' and a.base==E:return a.exp
+   if is_zero(a):return NEG_OO
+   if is_inf(a)==1:return OO
+  if name in('sin','cos','tan')and is_zero(a):return ONE if name=='cos' else ZERO
+  if free_vars(a):
+   if name=='abs':
+    if a.tag=='call' and a.name=='abs':return a
+    if a.tag=='mul' and is_num(a.factors[0])and is_neg_num(a.factors[0]):return Call('abs',(mk_neg(a),))
+    return Call('abs',(a,))
+   if name in('sin','cos','tan','csc','sec','cot'):
+    if a.tag=='mul' and is_num(a.factors[0])and is_neg_num(a.factors[0]):b=mk_neg(a);return Call(name,(b,))if name in('cos','sec')else mk_neg(Call(name,(b,)))
+    return Call(name,(a,))
+   if name in('ln','log','asin','acos','atan','sinh','cosh','tanh','fact','floor','ceil'):return Call(name,(a,))
+ import febase;return febase.eval_call_basic(name,args,angle_mode)
+def eval_complex(expr,var_map=None,angle_mode='rad'):import febase;return febase.eval_complex(expr,var_map,angle_mode)
+def eval_num_ast(expr_or_text,var_map=None,env=None,angle_mode='rad'):
+ if isinstance(expr_or_text,Expr)and is_num(expr_or_text):return num_val(expr_or_text)
+ import febase;return febase.eval_num_ast(expr_or_text,var_map,env,angle_mode)
+eval_num=eval_num_ast
+def parse_expr(text,angle_mode='rad'):import feparse;return feparse.parse_expr(text,angle_mode)
+def parse_expr_info(text,angle_mode='rad'):import feparse;return feparse.parse_expr_info(text,angle_mode)
+def to_str(expr,is_antideriv=False):import fefmt;return fefmt.to_str(expr,is_antideriv)
+def approx_str(expr,digits=6,angle_mode='rad'):import fefmt;return fefmt.approx_str(expr,digits,angle_mode)
+def to_2d(expr,is_antideriv=False):import fefmt;return fefmt.to_2d(expr,is_antideriv)

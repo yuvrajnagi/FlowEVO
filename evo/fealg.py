@@ -1,8 +1,7 @@
-# FlowEvo CAS Algebra Engine (lazy-loaded by fecas)
+# FlowEvo CAS Algebra Engine (factoring, equations, systems, inequalities, matrices)
 import math
-import fecore as fc
-from fecore import (Int, Rat, Flt, Sym, Add, Pow, Call, Rel, Vec, Mat, Lst, Str, ZERO, ONE, NEG_ONE, TWO, HALF, PI, E, I, OO, NEG_OO, UNDEF, igcd, ilcm, isqrt_floor, iroot_exact, is_num, is_exact_num, is_zero, is_one, is_neg_one, is_neg_num, is_inf, num_as_rat, num_val, mk_rat, mk_mul, mk_add, has_sym, free_vars, subst, expr_size, eval_call_basic, _split_coeff)
-from feparse import (eval_complex, eval_num_ast as eval_num, to_str, expr_to_poly_1var, poly1_mul, poly1_deg, poly1_divmod, poly1_gcd, poly1_to_expr, expr_to_mpoly, mpoly_to_expr, _r_add, _r_sub, _r_mul, _r_div, _monom_mul)
+from fecore import (Int, Rat, Flt, Sym, Pow, Call, Rel, Mat, Lst, Str, ZERO, ONE, NEG_ONE, TWO, HALF, PI, E, I, OO, NEG_OO, UNDEF, igcd, ilcm, isqrt_floor, iroot_exact, is_num, is_exact_num, is_zero, is_one, is_neg_one, is_neg_num, is_inf, num_as_rat, num_val, mk_rat, mk_mul, mk_add, has_sym, free_vars, expr_size, subst, eval_call_basic, eval_complex, eval_num_ast as eval_num, _split_coeff, _skey)
+from fesimp import (expr_to_poly_1var, poly1_mul, poly1_deg, poly1_divmod, poly1_gcd, poly1_to_expr, expr_to_mpoly, mpoly_to_expr, _r_add, _r_sub, _r_mul, _r_div, _monom_mul, expand_expr, _ex, _af, _cf, combine_fraction, _fnode, _rsub, simplify_expr, _S, solve_linear_rat)
 
 def _c(n, *a): return Call(n, a)
 _P = Pow
@@ -30,528 +29,62 @@ def _pick_var(e, default='x'):
         if c in vs: return c
     return sorted(vs)[0]
 
-# ---- Expansion & Rational Combination ----
+# ---- Matrix Helpers ----
 
-def _mul2(a, b):
-    if a.tag == 'add' and b.tag == 'add':
-        return _ma([t1 * t2 for t1 in a.terms for t2 in b.terms]) if len(a.terms) * len(b.terms) <= 200 else a * b
-    if a.tag == 'add': return _ma([t * b for t in a.terms])
-    if b.tag == 'add': return _ma([a * t for t in b.terms])
-    return a * b
+def mat_det(M):
+    rs, n = M.rows, len(M.rows)
+    if not n or any(len(r) != n for r in rs): return UNDEF
+    if n == 1: return rs[0][0]
+    if n == 2: return _S(rs[0][0] * rs[1][1] - rs[0][1] * rs[1][0])
+    return _S(_ma([Int(-1 if (j & 1) else 1) * rs[0][j] * mat_det(Mat(tuple(r[:j] + r[j + 1:] for r in rs[1:]))) for j in range(n)]))
 
-def expand_expr(e):
-    t = e.tag
-    if t in ('int', 'rat', 'flt', 'sym', 'str'): return e
-    if t == 'add': return _ma([expand_expr(x) for x in e.terms])
-    if t == 'pow':
-        b, ex = expand_expr(e.base), expand_expr(e.exp)
-        if b.tag == 'add' and ex.tag == 'int' and 2 <= ex.v <= 16:
-            acc = b
-            for _ in range(ex.v - 1): acc = _mul2(acc, b)
-            return acc
-        return b ** ex
-    if t == 'mul':
-        nf, df = [], []
-        for f in e.factors:
-            ef = expand_expr(f)
-            (df if (ef.tag == 'pow' and _em(ef.exp) and _ng(ef.exp)) else nf).append(ef)
-        acc = ONE
-        for f in nf: acc = _mul2(acc, f)
-        if not df: return acc
-        dp = _mm(df)
-        return _ma([x * dp for x in acc.terms]) if acc.tag == 'add' else acc * dp
-    if t == 'call': return _ec(e.name, tuple(expand_expr(a) for a in e.args))
-    if t == 'rel': return Rel(e.op, expand_expr(e.lhs), expand_expr(e.rhs))
-    return e
-
-_ex = expand_expr
-
-def _af(e):
-    t = e.tag
-    if t == 'rat': return (Int(e.p), Int(e.q))
-    if t in ('int', 'flt', 'sym', 'str'): return (e, ONE)
-    if t == 'pow':
-        if _em(e.exp) and _ng(e.exp): return (ONE, e.base ** (-e.exp))
-        if e.exp.tag == 'int' and e.exp.v > 0:
-            nb, db = _af(e.base)
-            if not _o(db): return (nb ** e.exp, db ** e.exp)
-        return (e, ONE)
-    if t == 'mul':
-        num, den = ONE, ONE
-        for f in e.factors:
-            nf, df = _af(f); num, den = num * nf, den * df
-        return (num, den)
-    if t == 'add':
-        num, den = ZERO, ONE
-        for x in e.terms:
-            nt, dt = _af(x)
-            if dt == den: num = num + nt
-            else: num, den = _mul2(num, dt) + _mul2(nt, den), den * dt
-        return (num, den)
-    return (e, ONE)
-
-def _cf(num, den):
-    if _z(num): return (ZERO, ONE)
-    if _o(den): return (num, ONE)
-    if num == den: return (ONE, ONE)
-    if num == -den: return (NEG_ONE, ONE)
-    vs = _fv(num) | _fv(den)
-    if len(vs) == 1:
-        v = next(iter(vs))
-        pn, pd = _p1(num, v), _p1(den, v)
-        if pn is not None and pd:
-            g = poly1_gcd(pn, pd)
-            if poly1_deg(g) >= 1: pn, _ = poly1_divmod(pn, g); pd, _ = poly1_divmod(pd, g)
-            ld = 1
-            for c in list(pn.values()) + list(pd.values()): ld = ilcm(ld, c[1])
-            inp = {d: c[0] * (ld // c[1]) for d, c in pn.items()}
-            idp = {d: c[0] * (ld // c[1]) for d, c in pd.items()}
-            gc = 0
-            for c in list(inp.values()) + list(idp.values()): gc = igcd(gc, c)
-            if gc > 1:
-                inp = {d: c // gc for d, c in inp.items()}
-                idp = {d: c // gc for d, c in idp.items()}
-            if idp and idp[max(idp.keys())] < 0:
-                inp = {d: -c for d, c in inp.items()}
-                idp = {d: -c for d, c in idp.items()}
-            return (poly1_to_expr({d: (c, 1) for d, c in inp.items()}, v),
-                    poly1_to_expr({d: (c, 1) for d, c in idp.items()}, v))
-    nl = list(num.factors if num.tag == 'mul' else (num,))
-    dl = list(den.factors if den.tag == 'mul' else (den,))
-    i = 0
-    while i < len(nl):
-        if nl[i] in dl: dl.remove(nl[i]); nl.pop(i)
-        else: i += 1
-    return (_mm(nl) if nl else ONE, _mm(dl) if dl else ONE)
-
-def combine_fraction(e):
-    n, d = _cf(*_af(e))
-    return n / d
-
-# ---- Exact Rational Linear System Solver ----
-
-def solve_linear_rat(A, b):
-    m = len(A)
-    if not m: return 'inf'
-    n = len(A[0])
-    M = [list(A[i]) + [b[i]] for i in range(m)]
-    row, pc = 0, []
+def mat_inv(M):
+    rs, n = M.rows, len(M.rows)
+    if not n or any(len(r) != n for r in rs): return UNDEF
+    aug = [list(rs[i]) + [ONE if i == j else ZERO for j in range(n)] for i in range(n)]
     for col in range(n):
-        piv = next((r for r in range(row, m) if M[r][col][0]), -1)
-        if piv < 0: continue
-        M[row], M[piv] = M[piv], M[row]
-        pv = M[row][col]
-        for j in range(col, n + 1): M[row][j] = _r_div(M[row][j], pv)
-        for r in range(m):
-            if r != row and M[r][col][0]:
-                fac = M[r][col]
-                for j in range(col, n + 1): M[r][j] = _r_sub(M[r][j], _r_mul(fac, M[row][j]))
-        pc.append(col); row += 1
-        if row == m: break
-    for r in range(row, m):
-        if M[r][n][0]: return 'none'
-    return 'inf' if len(pc) < n else [M[i][n] for i in range(n)]
+        piv = next((r for r in range(col, n) if not _z(aug[r][col])), -1)
+        if piv < 0: return Str('singular matrix')
+        aug[col], aug[piv] = aug[piv], aug[col]; pv = aug[col][col]
+        for j in range(2 * n): aug[col][j] = _S(aug[col][j] / pv)
+        for r in range(n):
+            if r != col and not _z(aug[r][col]):
+                fac = aug[r][col]
+                for j in range(2 * n): aug[r][j] = _S(aug[r][j] - fac * aug[col][j])
+    return Mat(tuple(tuple(aug[i][n:]) for i in range(n)))
 
-# ---- Univariate & Multivariate Polynomial Factoring ----
+def mat_mul(fs):
+    acc = fs[0]
+    for f in fs[1:]:
+        if acc.tag == 'mat' and f.tag == 'mat':
+            r1, c1, r2, c2 = len(acc.rows), len(acc.rows[0]), len(f.rows), len(f.rows[0])
+            if c1 != r2: return UNDEF
+            acc = Mat(tuple(tuple(_S(_ma([acc.rows[i][k] * f.rows[k][j] for k in range(c1)])) for j in range(c2)) for i in range(r1)))
+        elif acc.tag == 'mat': acc = Mat(tuple(tuple(_S(c * f) for c in r) for r in acc.rows))
+        elif f.tag == 'mat': acc = Mat(tuple(tuple(_S(acc * c) for c in r) for r in f.rows))
+        else: acc = acc * f
+    return acc
 
-def _divs(n, lim=256):
-    n = abs(n)
-    if not n: return [1]
-    sm, lg, d = [], [], 1
-    while d * d <= n and len(sm) < lim:
-        if n % d == 0:
-            sm.append(d)
-            if d * d != n: lg.append(n // d)
-        d += 1
-    return sm + lg[::-1]
+def mat_pow(M, n):
+    sz = len(M.rows)
+    if not sz or any(len(r) != sz for r in M.rows): return UNDEF
+    eye = Mat(tuple(tuple(ONE if i == j else ZERO for j in range(sz)) for i in range(sz)))
+    if n == 0: return eye
+    if n < 0: im = mat_inv(M); return im if im.tag != 'mat' else mat_pow(im, -n)
+    acc, cur, k = eye, M, n
+    while k:
+        if k & 1: acc = mat_mul([acc, cur])
+        k >>= 1
+        if k: cur = mat_mul([cur, cur])
+    return acc
 
-def _lk(it):
-    m = it[0]
-    return (-sum(e for _, e in m), tuple((v, -e) for v, e in m))
+# ---- Lazy Delegators to fefac ----
 
-def _mp_cont(mp):
-    if not mp: return (1, 0, 1, (), {})
-    dl = 1
-    for _, q in mp.values(): dl = ilcm(dl, q)
-    imp = {m: p * (dl // q) for m, (p, q) in mp.items()}
-    ng = 0
-    for c in imp.values(): ng = igcd(ng, c)
-    if not ng: return (1, 0, 1, (), {})
-    ms = list(imp.keys()); cm = dict(ms[0])
-    for m in ms[1:]:
-        dm = dict(m)
-        for v in list(cm.keys()):
-            if v not in dm: del cm[v]
-            else: cm[v] = min(cm[v], dm[v])
-    mg = tuple(sorted((v, e) for v, e in cm.items() if e > 0))
-    pr = {}
-    for m, c in imp.items():
-        dm = dict(m)
-        for v, e in mg:
-            nv = dm[v] - e
-            if nv: dm[v] = nv
-            else: del dm[v]
-        pr[tuple(sorted(dm.items()))] = c // ng
-    sgn = -1 if min(pr.items(), key=_lk)[1] < 0 else 1
-    if sgn < 0: pr = {m: -c for m, c in pr.items()}
-    return (sgn, ng, dl, mg, pr)
-
-def _nimp(imp):
-    return (-1, {m: -c for m, c in imp.items()}) if min(imp.items(), key=_lk)[1] < 0 else (1, imp)
-
-def _fquad(a, b, c):
-    D = b * b - 4 * a * c
-    if D < 0: return None
-    s = isqrt_floor(D)
-    if s * s != D: return None
-    res = []
-    for num in (-b + s, -b - s):
-        d = 2 * a; g = igcd(num, d); p, q = d // g, -(num // g)
-        if p < 0: p, q = -p, -q
-        res.append((p, q))
-    (p1, q1), (p2, q2) = res
-    return ((p1, q1), (p2, q2)) if (p1 * p2 == a and p1 * q2 + p2 * q1 == b and q1 * q2 == c) else None
-
-def _fup(pd):
-    deg = max(pd.keys())
-    if deg <= 1: return [pd]
-    if 0 not in pd:
-        md = min(pd.keys())
-        return [{1: 1}] * md + _fup({d - md: c for d, c in pd.items()})
-    if deg == 2:
-        fq = _fquad(pd.get(2, 0), pd.get(1, 0), pd.get(0, 0))
-        return [{k: v for k, v in ((1, p), (0, q)) if v} for p, q in fq] if fq else [pd]
-    dg = 0
-    for d in pd:
-        if d > 0: dg = igcd(dg, d)
-    if dg > 1:
-        sf = _fup({d // dg: c for d, c in pd.items()})
-        if len(sf) > 1:
-            out = []
-            for f in sf: out.extend(_fup({d * dg: c for d, c in f.items()}))
-            return out
-        if dg % 3 == 0 and len(pd) == 2:
-            c0, cd = pd[0], pd[deg]; rd, r0 = iroot_exact(cd, 3), iroot_exact(abs(c0), 3)
-            if rd > 0 and r0 > 0:
-                m, sg = deg // 3, (1 if c0 > 0 else -1)
-                return _fup({m: rd, 0: sg * r0}) + _fup({2 * m: rd * rd, m: -sg * rd * r0, 0: r0 * r0})
-        if dg % 2 == 0 and len(pd) == 2 and pd[0] < 0:
-            rd, r0 = isqrt_floor(pd[deg]), isqrt_floor(-pd[0])
-            if rd * rd == pd[deg] and r0 * r0 == -pd[0]:
-                m = deg // 2
-                return _fup({m: rd, 0: -r0}) + _fup({m: rd, 0: r0})
-    for q in _divs(pd[deg], 64):
-        for p in _divs(pd[0], 64):
-            if igcd(p, q) != 1: continue
-            for sp in (p, -p):
-                acc, qk = 0, 1
-                for d in range(deg, -1, -1): acc = acc * sp + pd.get(d, 0) * qk; qk *= q
-                if acc == 0:
-                    rem, qt, ok = dict(pd), {}, True
-                    for d in range(deg, 0, -1):
-                        c = rem.get(d, 0)
-                        if not c: continue
-                        if c % q: ok = False; break
-                        qc = c // q; qt[d - 1] = qc; rem[d] = 0; rem[d - 1] = rem.get(d - 1, 0) + qc * sp
-                    if ok and not rem.get(0, 0):
-                        return [{1: q, 0: -sp}] + _fup({d: c for d, c in qt.items() if c})
-    if deg == 4:
-        a, b, c, d, e = pd.get(4, 0), pd.get(3, 0), pd.get(2, 0), pd.get(1, 0), pd.get(0, 0)
-        for a1 in _divs(a, 16):
-            a2 = a // a1
-            if a1 > a2: continue
-            for c1a in _divs(e, 32):
-                for c1 in (c1a, -c1a):
-                    c2, det, bp = e // c1, a2 * c1 - a1 * (e // c1), None
-                    if det:
-                        nb1, nb2 = b * c1 - d * a1, a2 * d - c2 * b
-                        if nb1 % det == 0 and nb2 % det == 0:
-                            b1, b2 = nb1 // det, nb2 // det
-                            if b1 * b2 + a1 * c2 + a2 * c1 == c: bp = (b1, b2)
-                    elif b % a1 == 0:
-                        sb, pb = b // a1, c - a1 * c2 - a2 * c1; dc = sb * sb - 4 * pb
-                        if dc >= 0:
-                            sd = isqrt_floor(dc)
-                            if sd * sd == dc and (sb + sd) % 2 == 0:
-                                b1, b2 = (sb + sd) // 2, (sb - sd) // 2
-                                if a1 * b2 + a2 * b1 == b and c1 * b2 + c2 * b1 == d: bp = (b1, b2)
-                    if bp:
-                        f1 = {k: v for k, v in ((2, a1), (1, bp[0]), (0, c1)) if v}
-                        f2 = {k: v for k, v in ((2, a2), (1, bp[1]), (0, c2)) if v}
-                        return _fup(f1) + _fup(f2)
-    return [pd]
-
-def _mdk(m, k):
-    out = []
-    for v, e in m:
-        if e % k: return None
-        out.append((v, e // k))
-    return tuple(out)
-
-def _pgcf(t1, t2):
-    (m1, c1), (m2, c2) = t1, t2
-    g, d1, d2 = igcd(c1, c2), dict(m1), dict(m2)
-    gm = tuple(sorted((v, min(e, d2[v])) for v, e in d1.items() if v in d2))
-    dgm = dict(gm)
-    r1 = tuple(sorted((v, e - dgm.get(v, 0)) for v, e in d1.items() if e > dgm.get(v, 0)))
-    r2 = tuple(sorted((v, e - dgm.get(v, 0)) for v, e in d2.items() if e > dgm.get(v, 0)))
-    sgn, rem = _nimp({r1: c1 // g, r2: c2 // g})
-    return (gm, g * sgn, rem)
-
-def _fmp(imp):
-    if len(imp) <= 1: return [imp]
-    vs = sorted({v for m in imp for v, _ in m})
-    if not vs: return [imp]
-    if len(vs) == 1:
-        v = vs[0]
-        return [{(() if d == 0 else ((v, d),)): c for d, c in uf.items()} for uf in _fup({(m[0][1] if m else 0): c for m, c in imp.items()})]
-    its = list(imp.items())
-    if len(imp) == 2:
-        (m1, c1), (m2, c2) = its
-        if c1 < 0 < c2: (m1, c1), (m2, c2) = (m2, c2), (m1, c1)
-        if c1 > 0 and c2 < 0:
-            r1, r2, u1, u2 = isqrt_floor(c1), isqrt_floor(-c2), _mdk(m1, 2), _mdk(m2, 2)
-            if r1 * r1 == c1 and r2 * r2 == -c2 and u1 is not None and u2 is not None:
-                return _fmp(_nimp({u1: r1, u2: -r2})[1]) + _fmp(_nimp({u1: r1, u2: r2})[1])
-        r1, r2, u1, u2 = iroot_exact(abs(c1), 3), iroot_exact(abs(c2), 3), _mdk(m1, 3), _mdk(m2, 3)
-        if r1 > 0 and r2 > 0 and u1 is not None and u2 is not None:
-            s1, s2 = (r1 if c1 > 0 else -r1), (r2 if c2 > 0 else -r2)
-            return _fmp(_nimp({u1: s1, u2: s2})[1]) + _fmp(_nimp({_monom_mul(u1, u1): s1 * s1, _monom_mul(u1, u2): -s1 * s2, _monom_mul(u2, u2): s2 * s2})[1])
-        return [imp]
-    if len(imp) == 3:
-        for i0, i1, i2 in ((0, 1, 2), (0, 2, 1), (1, 0, 2)):
-            (m0, c0), (m1, c1), (m2, c2) = its[i0], its[i1], its[i2]
-            u, v = _mdk(m0, 2), _mdk(m2, 2)
-            if u is not None and v is not None and _monom_mul(u, v) == m1:
-                fq = _fquad(*((-c0, -c1, -c2) if c0 < 0 else (c0, c1, c2)))
-                if fq:
-                    (p1, q1), (p2, q2) = fq
-                    return _fmp(_nimp({u: p1, v: q1})[1]) + _fmp(_nimp({u: p2, v: q2})[1])
-        return [imp]
-    if len(imp) == 4:
-        for (i, j), (k, l) in (((0, 1), (2, 3)), ((0, 2), (1, 3)), ((0, 3), (1, 2))):
-            g1, c1, r1 = _pgcf(its[i], its[j])
-            g2, c2, r2 = _pgcf(its[k], its[l])
-            if r1 == r2 and g1 != g2:
-                return _fmp(_mp_cont({g1: (c1, 1), g2: (c2, 1)})[4]) + _fmp(_mp_cont({m: (c, 1) for m, c in r1.items()})[4])
-    return [imp]
-
-def factor_poly_list(e):
-    mp = expr_to_mpoly(e)
-    if not mp: return None
-    sgn, ng, dl, mg, pr = _mp_cont(mp)
-    cr = _mr(sgn * ng, dl)
-    cf = ([] if _o(cr) else [cr]) + [Sym(v) if ex == 1 else _P(Sym(v), Int(ex)) for v, ex in mg]
-    cont = _mm(cf) if cf else ONE
-    if len(pr) == 1 and () in pr: return (cont, [])
-    cnt, ord_ = {}, []
-    for f in _fmp(pr):
-        fe = mpoly_to_expr({m: (c, 1) for m, c in f.items()})
-        if fe in cnt: cnt[fe] += 1
-        else: cnt[fe] = 1; ord_.append(fe)
-    ord_.sort(key=lambda x: (expr_size(x), to_str(x)))
-    return (cont, [(fe, cnt[fe]) for fe in ord_])
-
-def factor_expr(e):
-    n, d = _af(e)
-    if not _o(d):
-        n, d = _cf(n, d)
-        return factor_expr(n) / factor_expr(d)
-    res = factor_poly_list(e)
-    if res is None:
-        if e.tag == 'add' and len(e.terms) >= 2:
-            tfs = [list(t.factors) if t.tag == 'mul' else [t] for t in e.terms]
-            cm = []
-            for f in list(tfs[0]):
-                if not _nm(f) and all(f in tf for tf in tfs[1:]):
-                    cm.append(f)
-                    for tf in tfs: tf.remove(f)
-            if cm: return _mm(cm + [_ma([_mm(tf) if tf else ONE for tf in tfs])])
-        return e
-    cont, fl = res
-    if not fl: return cont
-    facs = ([] if _o(cont) else [cont]) + [fe if m == 1 else _P(fe, Int(m)) for fe, m in fl]
-    return facs[0] if len(facs) == 1 else _mm(facs)
-
-# ---- Polynomial Division, Completing the Square & Partial Fractions ----
-
-def poly_quo_rem(pe, qe, var_name=None):
-    v = var_name or _pick_var(pe + qe)
-    pp, pq = _p1(pe, v), _p1(qe, v)
-    if pp is None or not pq: return None
-    qd, rd = poly1_divmod(pp, pq)
-    return (poly1_to_expr(qd, v), poly1_to_expr(rd, v))
-
-def complete_square(e, var_name=None):
-    v = var_name or _pick_var(e)
-    p = _p1(e, v)
-    if p is None or poly1_deg(p) != 2: return None
-    a, b, c = _mr(*p.get(2, (0, 1))), _mr(*p.get(1, (0, 1))), _mr(*p.get(0, (0, 1)))
-    if _z(b): return None
-    sq = _P(Sym(v) + b / (2 * a), TWO)
-    t1 = sq if _o(a) else a * sq
-    k = c - b ** 2 / (4 * a)
-    return t1 if _z(k) else Add((t1, k))
-
-def partfrac_expr(e, var_name=None):
-    v = var_name or _pick_var(e)
-    num, den = _cf(*_af(e))
-    pn, pd = _p1(num, v), _p1(den, v)
-    if pn is None or not pd: return e
-    if poly1_deg(pd) <= 0: return num / den
-    qd, rd = poly1_divmod(pn, pd)
-    qe = poly1_to_expr(qd, v)
-    if not rd: return qe
-    fr = factor_poly_list(poly1_to_expr(pd, v))
-    if fr is None: return e
-    cont, fl = fr; x, cn, facs = Sym(v), ONE, []
-    for cf in (cont.factors if cont.tag == 'mul' else (cont,)):
-        if _em(cf): cn = cn * cf
-        elif cf == x: facs.append((x, 1))
-        elif cf.tag == 'pow' and cf.base == x and cf.exp.tag == 'int' and cf.exp.v > 0: facs.append((x, cf.exp.v))
-        else: return e
-    facs.extend(fl)
-    if not facs or (len(facs) == 1 and facs[0][1] == 1 and _z(qe)): return num / den
-    cnr = num_as_rat(cn)
-    rs = {d: _r_div(r, cnr) for d, r in rd.items()}
-    dp, fps = {0: (1, 1)}, []
-    for fe, m in facs:
-        fp = _p1(fe, v)
-        if fp is None or not (1 <= poly1_deg(fp) <= 2): return e
-        fps.append((fe, fp, m))
-        for _ in range(m): dp = poly1_mul(dp, fp)
-    degd, cols = poly1_deg(dp), []
-    for fe, fp, m in fps:
-        df, fpw = poly1_deg(fp), {0: (1, 1)}
-        for k in range(1, m + 1):
-            fpw = poly1_mul(fpw, fp); cof, _ = poly1_divmod(dp, fpw)
-            if df == 1: cols.append(cof)
-            else: cols.extend([{d + 1: c for d, c in cof.items()}, cof])
-    if len(cols) != degd: return e
-    sol = solve_linear_rat([[cols[j].get(i, (0, 1)) for j in range(degd)] for i in range(degd)], [rs.get(i, (0, 1)) for i in range(degd)])
-    if isinstance(sol, str): return e
-    out, idx = ([] if _z(qe) else [qe]), 0
-    for fe, fp, m in fps:
-        df = poly1_deg(fp)
-        for k in range(1, m + 1):
-            dk = fe if k == 1 else _P(fe, Int(k))
-            if df == 1:
-                c = _mr(*sol[idx]); idx += 1
-                if not _z(c): out.append(c / dk)
-            else:
-                nt = _mr(*sol[idx]) * x + _mr(*sol[idx + 1]); idx += 2
-                if not _z(nt): out.append(nt / dk)
-    return ZERO if not out else (out[0] if len(out) == 1 else _ma(out))
-
-# ---- Expression Simplification ----
-
-_PYTH2 = (('sin', 'cos', 1), ('sec', 'tan', -1), ('csc', 'cot', -1))
-_PYTH1 = (('sin', -1, 'cos', 1), ('cos', -1, 'sin', 1), ('tan', 1, 'sec', 1), ('sec', -1, 'tan', -1), ('cot', 1, 'csc', 1), ('csc', -1, 'cot', -1))
-_TMUL = (('tan', 'cos', 'sin'), ('tan', 'cot', None), ('cot', 'sin', 'cos'), ('sec', 'cos', None), ('csc', 'sin', None))
-
-def _ts_add(e):
-    if e.tag != 'add': return e
-    ts, chg = list(e.terms), True
-    while chg:
-        chg, sq, ci = False, {}, -1
-        for i, t in enumerate(ts):
-            if _nm(t): ci = i
-            c, cr = _split_coeff(t)
-            if cr is not None and cr.tag == 'pow' and cr.exp == TWO and cr.base.tag == 'call' and len(cr.base.args) == 1 and cr.base.name in ('sin', 'cos', 'tan', 'sec', 'cot', 'csc'):
-                sq[(cr.base.name, cr.base.args[0])] = (i, c)
-        for f1, f2, sg in _PYTH2:
-            for (fn, arg), (i1, c1) in list(sq.items()):
-                if fn == f1 and (f2, arg) in sq:
-                    i2, c2 = sq[(f2, arg)]
-                    if (sg == 1 and c1 == c2) or (sg == -1 and c1 == -c2):
-                        ts[i1] = c1; ts.pop(i2); chg = True; break
-            if chg: break
-        if chg:
-            e = _ma(ts)
-            if e.tag != 'add': return e
-            ts = list(e.terms); continue
-        if ci >= 0 and len(ts) == 2:
-            c0 = ts[ci]
-            for (fn, arg), (_, c1) in sq.items():
-                for tf, nd, of, osg in _PYTH1:
-                    if fn == tf and ((nd == 1 and c1 == c0) or (nd == -1 and c1 == -c0)):
-                        return (c0 if osg == 1 else c1) * (_c(of, arg) ** 2)
-    return _ma(ts)
-
-def _ts_mul(e):
-    if e.tag != 'mul': return e
-    fs, chg = list(e.factors), True
-    while chg:
-        chg = False
-        for i, fi in enumerate(fs):
-            bi, ei = (fi.base, fi.exp) if fi.tag == 'pow' else (fi, ONE)
-            if bi.tag != 'call' or len(bi.args) != 1 or ei.tag != 'int' or ei.v <= 0: continue
-            u = bi.args[0]
-            for n1, n2, rep in _TMUL:
-                if bi.name != n1: continue
-                for j, fj in enumerate(fs):
-                    if j == i: continue
-                    bj, ej = (fj.base, fj.exp) if fj.tag == 'pow' else (fj, ONE)
-                    if bj.tag == 'call' and bj.name == n2 and bj.args == (u,) and ej.tag == 'int' and ej.v > 0:
-                        k = min(ei.v, ej.v)
-                        fs[i], fs[j] = bi ** Int(ei.v - k), bj ** Int(ej.v - k)
-                        if rep: fs.append(_c(rep, u) ** Int(k))
-                        chg = True; break
-                if chg: break
-            if chg:
-                e = _mm(fs)
-                if e.tag != 'mul': return e
-                fs = list(e.factors); break
-    return _mm(fs)
-
-def _rat_den(e):
-    n, d = _af(e)
-    if d.tag == 'add' and len(d.terms) == 2 and not _fv(d):
-        t0, t1 = d.terms
-        if any((t.tag == 'pow' and t.exp == HALF) or (t.tag == 'mul' and any(f.tag == 'pow' and f.exp == HALF for f in t.factors)) for t in (t0, t1)):
-            cj = t0 - t1; nd = _ex(d * cj)
-            if _em(nd) and not _z(nd): return _ex(n * cj) / nd
-    return e
-
-def _ev_rec(e, am='rad'):
-    t = e.tag
-    if t in ('int', 'rat', 'flt', 'sym', 'str'): return e
-    if t == 'add': return _ma([_ev_rec(x, am) for x in e.terms])
-    if t == 'mul': return _mm([_ev_rec(x, am) for x in e.factors])
-    if t == 'pow': return _ev_rec(e.base, am) ** _ev_rec(e.exp, am)
-    if t == 'call': return _ec(e.name, tuple(_ev_rec(a, am) for a in e.args), am)
-    if t == 'rel': return Rel(e.op, _ev_rec(e.lhs, am), _ev_rec(e.rhs, am))
-    if t in ('lst', 'vec'): return (Lst if t == 'lst' else Vec)(tuple(_ev_rec(x, am) for x in e.items))
-    if t == 'mat': return Mat(tuple(tuple(_ev_rec(c, am) for c in r) for r in e.rows))
-    return e
-
-def _keep_fac(e):
-    if e.tag != 'mul': return False
-    return (any(f.tag == 'add' or (f.tag == 'pow' and f.base.tag == 'add') for f in e.factors)
-            and all(_nm(f) or expr_to_mpoly(f) is not None for f in e.factors)
-            and sum(1 for f in e.factors if not _nm(f)) >= 2)
-
-def simplify_expr(e, angle_mode='rad', keep_factored=False):
-    e = _ev_rec(e, angle_mode)
-    if e.tag in ('int', 'rat', 'flt', 'sym', 'str', 'rel', 'lst', 'vec', 'set', 'mat'): return e
-    if keep_factored and _keep_fac(e): return e
-    if e.tag == 'add': e = _ts_add(_ma([simplify_expr(x, angle_mode) for x in e.terms]))
-    elif e.tag == 'mul': e = _ts_mul(_mm([simplify_expr(x, angle_mode) for x in e.factors]))
-    elif e.tag == 'pow': e = simplify_expr(e.base, angle_mode) ** simplify_expr(e.exp, angle_mode)
-    elif e.tag == 'call': e = _ec(e.name, tuple(simplify_expr(a, angle_mode) for a in e.args), angle_mode)
-    e = _rat_den(e)
-    if e.tag in ('add', 'mul', 'pow') and expr_size(e) <= 80:
-        cb = combine_fraction(e)
-        if cb != UNDEF and expr_size(cb) < expr_size(e):
-            e = _ts_add(cb) if cb.tag == 'add' else (_ts_mul(cb) if cb.tag == 'mul' else cb)
-        n, d = _af(e)
-        if not _o(d):
-            sn = _ts_add(n) if n.tag == 'add' else n
-            sd = _ts_add(d) if d.tag == 'add' else d
-            if sn != n or sd != d: e = _ts_mul(sn / sd)
-    return e
-
-_S = simplify_expr
+def factor_poly_list(e): import fefac; return fefac.factor_poly_list(e)
+def factor_expr(e): import fefac; return fefac.factor_expr(e)
+def poly_quo_rem(pe, qe, var_name=None): import fefac; return fefac.poly_quo_rem(pe, qe, var_name)
+def complete_square(e, var_name=None): import fefac; return fefac.complete_square(e, var_name)
+def partfrac_expr(e, var_name=None): import fefac; return fefac.partfrac_expr(e, var_name)
 
 # ---- Equations, Systems & Inequalities ----
 
@@ -604,24 +137,6 @@ def _squad(e, v, ac=False):
     else: sq = dc ** HALF
     ta = 2 * a
     return [_S(-b / ta)] if _z(sq) else _dedup([_S((-b + sq) / ta), _S((-b - sq) / ta)])
-
-def _fnode(e, pred):
-    if pred(e): return e
-    t = e.tag
-    ch = e.terms if t == 'add' else (e.factors if t == 'mul' else ((e.base, e.exp) if t == 'pow' else (e.args if t == 'call' else ())))
-    for x in ch:
-        r = _fnode(x, pred)
-        if r is not None: return r
-    return None
-
-def _rsub(e, tgt, rep):
-    if e == tgt: return rep
-    t = e.tag
-    if t == 'add': return _ma([_rsub(x, tgt, rep) for x in e.terms])
-    if t == 'mul': return _mm([_rsub(x, tgt, rep) for x in e.factors])
-    if t == 'pow': return _rsub(e.base, tgt, rep) ** _rsub(e.exp, tgt, rep)
-    if t == 'call': return _ec(e.name, tuple(_rsub(a, tgt, rep) for a in e.args))
-    return e
 
 def _clogs(e):
     if e.tag != 'add': return e

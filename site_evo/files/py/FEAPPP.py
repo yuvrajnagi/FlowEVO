@@ -1,26 +1,12 @@
 import math;import sys;import feui;W=320;H=240;HDR_H=16;SK_Y=222
-def _get_fepkst():
+def _a():
  if "fepkst" in sys.modules:return sys.modules["fepkst"]
  try:import fepkst;return fepkst
  except Exception:return None
-def _fmt_short(v,sig=5):
- if v is None:return "none"
- try:
-  if math.isnan(v)or math.isinf(v):return "undef"
- except Exception:return str(v)
- if abs(v)<1e-11:return "0"
- a=abs(v)
- if a>=1e6 or a<1e-4:return("{0:."+str(max(1,sig-1))+"e}").format(v).replace("e+0","e").replace("e+","e").replace("e-0","e-")
- b=max(0,min(5,sig-1-int(math.floor(math.log10(a)))));s=("{0:."+str(b)+"f}").format(v)
- if "." in s:s=s.rstrip("0").rstrip(".")
- return "0" if s=="-0" else s
-def _k2ch(k):
+_fmt_short=feui._fmt_short;_draw_pack_missing=feui._draw_pack_missing
+def _b(k):
  if len(k)==1 and 32<=ord(k)<127:return k
  return{"neg":"-","var_x":"x","lparen":"(","rparen":")","comma":","}.get(k,"")
-def _draw_pack_missing(hdr,feature,th):
- feui.draw_chrome_header(hdr,"Pack Missing",th);feui.fill_rrect(16,58,W-32,98,7,th["card_bg"]);feui.draw_rrect(16,58,W-32,98,7,th["border"]);feui.draw_text(28,70,"Pack not installed",th["error"],"md",bold=True);y=92
- for a in feui.wrap_text(feature+" requires the Stats, Probability & Analyze pack (FEPKST).",W-56,"sm"):feui.draw_text(28,y,a,th["fg"],"sm");y+=13
- feui.draw_text(28,136,"Install FEPKST via FlowEvo Installer",th["muted"],"sm");feui.draw_softkeys(["","","","","back"],-1,th)
 class StatsScreen:
  FITS=(("lin","Linear"),("quad","Quadratic"),("exp","Exponential"),("pow","Power"),("ln","Logarithmic"))
  def __init__(a,app):a.app=app;a.view="data";a.sr=a.sc=a.scroll=a.ov_col=a.fit_sel=a.ed_sel=0;a.editing=False;a.buf="";a.err="";a.ov=a.fit=None
@@ -28,7 +14,7 @@ class StatsScreen:
   if not a.editing:return True
   c,a.editing,a.buf=a.buf.strip(),False,""
   if not c:return True
-  import feparse;v=feparse.eval_num_ast(c,{},env=a.app.env,angle_mode=a.app.angle_mode)
+  import fenum;v=fenum.eval_float(c,None,env=a.app.env,angle_mode=a.app.angle_mode)
   if v is None or math.isnan(v)or math.isinf(v):a.err="Not a number";return False
   b=a.app.stats_x if a.sc==0 else a.app.stats_y
   while len(b)<a.sr:b.append(0.0)
@@ -38,18 +24,18 @@ class StatsScreen:
  def _open_ov(a,col):
   b=a.app.stats_x if col==0 else a.app.stats_y
   if not b:a.err="No data (press F5 -> demo)";return
-  c=_get_fepkst();r=c.five_num_summary(b)if c else None
+  c=_a();r=c.five_num_summary(b)if c else None
   if not r or not r.get("ok"):a.err="Invalid data";return
   a.ov_col,a.ov,a.view=col,r,"onevar"
  def _open_fit(a,idx):
   n=min(len(a.app.stats_x),len(a.app.stats_y))
   if n<2:a.err,a.view="Need >=2 (x,y) pairs","data";return
-  b=_get_fepkst();r=None if not b else b.fit_regression(a.app.stats_x[:n],a.app.stats_y[:n],kind=a.FITS[idx%5][0])
+  b=_a();r=None if not b else b.fit_regression(a.app.stats_x[:n],a.app.stats_y[:n],kind=a.FITS[idx%5][0])
   if not r or not r.get("ok"):a.err,a.view=(r.get("error")if r else "Fit failed"),"data";return
   a.fit,a.view=r,"fit"
  def step_key(a,key):
   a.err=""
-  if _get_fepkst()is None:return("back",None)if key in("clear","esc","quit","enter","f5")else None
+  if _a()is None:return("back",None)if key in("clear","esc","quit","enter","f5")else None
   if a.view=="onevar":
    if key in("clear","esc","quit","enter","f5"):a.view="data"
    elif key in("f1","f2"):a._open_ov(0 if key=="f1" else 1)
@@ -104,14 +90,14 @@ class StatsScreen:
     b=a.app.stats_x if a.sc==0 else a.app.stats_y
     if a.sr<len(b):b.pop(a.sr);a.app.save_session()
   else:
-   c=_k2ch(key)
+   c=_b(key)
    if c and c in "0123456789.-+/":
     if not a.editing:a.editing,a.buf=True,""
     if len(a.buf)<16:a.buf+=c
   return None
  def render(self):
   a=self.app.theme;feui.clear(a["bg"])
-  if _get_fepkst()is None:_draw_pack_missing("STATISTICS","Statistics",a);feui.flush();return
+  if _a()is None:_draw_pack_missing("STATISTICS","Statistics",a);feui.flush();return
   if self.view=="onevar":self._draw_ov(a)
   elif self.view=="fit":self._draw_fit(a)
   else:
@@ -149,7 +135,7 @@ class StatsScreen:
   for i in range(5):k=122+i*17;feui.draw_text(14,k,L[i][0],th["muted"],"sm");feui.draw_text(146,k,L[i][1],th["fg"],"sm",align="right");feui.draw_text(172,k,R[i][0],th["muted"],"sm");feui.draw_text(306,k,R[i][1],th["fg"],"sm",align="right")
   feui.draw_softkeys(["x","y","","","back"],a.ov_col,th)
  def _draw_fit(a,th):
-  r=a.fit;feui.draw_chrome_header("FIT  "+str(r.get("name","")).upper(),"FlowEvo",th);feui.draw_text(12,HDR_H+5,r.get("name","")+"  y = "+r.get("form",""),th["accent"],"md",bold=True);_draw_spec2d_top(_safe_spec2d(r.get("eq","")),12,HDR_H+26,W-24,th["fg"],th,"md","center",42);b=112
+  r=a.fit;feui.draw_chrome_header("FIT  "+str(r.get("name","")).upper(),"FlowEvo",th);feui.draw_text(12,HDR_H+5,r.get("name","")+"  y = "+r.get("form",""),th["accent"],"md",bold=True);feui.draw_spec2d_top(("sym",str(r.get("eq",""))),12,HDR_H+26,W-24,th["fg"],th,"md","center",42);b=112
   if r.get("r")is not None:feui.draw_text(14,b,"r = "+_fmt_short(r["r"],5),th["fg"],"md");b+=20
   if r.get("r2")is not None:feui.draw_text(14,b,"r\u00b2 = "+_fmt_short(r["r2"],5),th["accent"],"md",bold=True);b+=20
   feui.draw_text(14,b,str(r.get("n",0))+" points",th["muted"],"sm");bx,by,bw,bh=152,102,156,106;feui.fill_rrect(bx,by,bw,bh,6,th["card_bg"]);feui.draw_rrect(bx,by,bw,bh,6,th["border"]);n=min(len(a.app.stats_x),len(a.app.stats_y));g,h=a.app.stats_x[:n],a.app.stats_y[:n]
@@ -172,7 +158,7 @@ class ProbScreen:
  DISTS=(("normal","Normal"),("t","Student-t"),("chi2","Chi-square"),("binomial","Binomial"),("poisson","Poisson"));TESTS=(("ttest","1-Sample t-Test"),("tint","1-Sample t-Int"),("gof","Chi-Sq GOF"))
  def __init__(a,app):
   a.app=app;a.di=a.mi=a.fsel=a.psel=0;a.tid=a.pop=a.res=None;a.editing,a.buf=False,"";a.P={"normal":{"mu":0.0,"sigma":1.0,"a":-1.0,"b":1.0,"p":0.95},"t":{"df":10.0,"a":-2.0,"b":2.0,"p":0.95},"chi2":{"df":5.0,"a":1.0,"b":9.0,"p":0.95},"binomial":{"n":10.0,"p":0.5,"a":3.0,"b":7.0},"poisson":{"lam":4.0,"a":2.0,"b":6.0},"ttest":{"mu0":5.0,"xbar":6.0,"s":1.5,"n":16.0},"tint":{"xbar":6.0,"s":1.5,"n":16.0,"conf":0.95},"gof":{"obs":[18.0,22.0,20.0],"exp":[20.0,20.0,20.0]}}
-  if _get_fepkst()is not None:a._calc()
+  if _a()is not None:a._calc()
  def _fields(a):
   if a.tid=="ttest":return(("mu0","\u03bc0"),("xbar","xbar"),("s","s"),("n","n"))
   if a.tid=="tint":return(("xbar","xbar"),("s","s"),("n","n"),("conf","C"))
@@ -183,25 +169,25 @@ class ProbScreen:
   return tuple(b+([("b","x")]if a.mi==1 else[("a","x")]))
  def _calc(a):
   try:
-   if a.tid in("ttest","tint"):a.res=_get_fepkst().dist_calc("t",a.tid,dict(a.P[a.tid]))
-   elif a.tid=="gof":a.res=_get_fepkst().dist_calc("chi2","gof",dict(a.P["gof"]))
+   if a.tid in("ttest","tint"):a.res=_a().dist_calc("t",a.tid,dict(a.P[a.tid]))
+   elif a.tid=="gof":a.res=_a().dist_calc("chi2","gof",dict(a.P["gof"]))
    else:
     d=a.DISTS[a.di][0];p=dict(a.P[d])
-    if a.mi==3 and d in("normal","t","chi2"):a.res=_get_fepkst().dist_calc(d,"inv",p)
+    if a.mi==3 and d in("normal","t","chi2"):a.res=_a().dist_calc(d,"inv",p)
     else:
      if a.mi==1:p["a"]=-1e9 if d in("normal","t")else 0.0
      elif a.mi==2:p["b"]=1e9
-     a.res=_get_fepkst().dist_calc(d,"cdf",p)
+     a.res=_a().dist_calc(d,"cdf",p)
   except Exception as e:a.res={"ok":False,"error":str(e)}
  def _commit(a):
   if not a.editing:return
   a.editing=False;b=a._fields()
   if 0<=a.fsel<len(b):
-   import feparse;v=feparse.eval_num_ast(a.buf,{},env=a.app.env,angle_mode=a.app.angle_mode)
+   import fenum;v=fenum.eval_float(a.buf,None,env=a.app.env,angle_mode=a.app.angle_mode)
    if v is not None and not math.isnan(v)and not math.isinf(v):a.P[a.tid or a.DISTS[a.di][0]][b[a.fsel][0]]=float(v)
   a.buf="";a._calc()
  def step_key(a,key):
-  if _get_fepkst()is None:return("back",None)if key in("clear","esc","quit","enter","f5")else None
+  if _a()is None:return("back",None)if key in("clear","esc","quit","enter","f5")else None
   if a.pop:
    b=a.DISTS if a.pop=="dist" else a.TESTS
    if key in("clear","esc","f5"):a.pop=None
@@ -232,14 +218,14 @@ class ProbScreen:
     elif c:d=a.tid or a.DISTS[a.di][0];a.editing,a.buf=True,_fmt_short(a.P[d][c[a.fsel][0]],5)
    elif key in("del","backspace")and a.editing:a.buf=a.buf[:-1]
    else:
-    e=_k2ch(key)
+    e=_b(key)
     if e and e in "0123456789.-" and c:
      if not a.editing:a.editing,a.buf=True,""
      if len(a.buf)<12:a.buf+=e
   return None
  def render(self):
   c=self.app.theme;feui.clear(c["bg"])
-  if _get_fepkst()is None:_draw_pack_missing("PROBABILITY","Probability",c);feui.flush();return
+  if _a()is None:_draw_pack_missing("PROBABILITY","Probability",c);feui.flush();return
   feui.draw_chrome_header("PROBABILITY","FlowEvo",c);e=self._fields();a=self.tid or self.DISTS[self.di][0];d=dict(self.TESTS).get(self.tid)if self.tid else self.DISTS[self.di][1];x=10;feui.draw_text(x,HDR_H+6,d,c["accent"],"md",bold=True);x+=feui.text_width(d,"md",bold=True)+8;g=len(e)if self.tid else(2 if a in("normal","binomial")else 1)
   for i in range(min(g,len(e))):x=self._chip(i,e[i],a,x,HDR_H+3,c)
   self._plot(c);x=10

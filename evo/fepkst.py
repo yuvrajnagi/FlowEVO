@@ -1208,88 +1208,12 @@ def _strip_lhs(text):
     return s
 
 
-def _compile_fallback(expr_str, var='x', angle_mode='rad'):
-    """Compile expression once for fast pure-Python numeric evaluation."""
-    s = expr_str.replace('^', '**').replace('\u2212', '-').replace('\u03c0', 'pi')
-    out = []
-    n = len(s)
-    for i, ch in enumerate(s):
-        out.append(ch)
-        if i + 1 < n:
-            nxt = s[i + 1]
-            if (ch.isdigit() or ch == ')') and (nxt.isalpha() or nxt == '('):
-                if not (ch.isdigit() and nxt in ('e', 'E') and i + 2 < n and (s[i + 2].isdigit() or s[i + 2] in '+-')):
-                    out.append('*')
-            elif ch == var and nxt == '(':
-                if i == 0 or not s[i - 1].isalpha():
-                    out.append('*')
-    code_str = ''.join(out)
-    try:
-        code_obj = compile(code_str, '<f>', 'eval')
-    except Exception:
-        return lambda xv: None
-    scale = (_PI / 180.0) if angle_mode == 'deg' else 1.0
-    inv_scale = (180.0 / _PI) if angle_mode == 'deg' else 1.0
-    ns = {
-        '__builtins__': {},
-        'pi': _PI, 'e': _E,
-        'sin': lambda u: math.sin(u * scale),
-        'cos': lambda u: math.cos(u * scale),
-        'tan': lambda u: math.tan(u * scale),
-        'sec': lambda u: 1.0 / math.cos(u * scale),
-        'csc': lambda u: 1.0 / math.sin(u * scale),
-        'cot': lambda u: math.cos(u * scale) / math.sin(u * scale),
-        'asin': lambda u: math.asin(u) * inv_scale,
-        'acos': lambda u: math.acos(u) * inv_scale,
-        'atan': lambda u: math.atan(u) * inv_scale,
-        'arcsin': lambda u: math.asin(u) * inv_scale,
-        'arccos': lambda u: math.acos(u) * inv_scale,
-        'arctan': lambda u: math.atan(u) * inv_scale,
-        'sqrt': lambda u: math.sqrt(u) if u >= 0 else float('nan'),
-        'abs': abs,
-        'ln': lambda u: math.log(u) if u > 0 else float('nan'),
-        'log': lambda u, b=10.0: (math.log(u) / math.log(b)) if (u > 0 and b > 0 and b != 1) else float('nan'),
-        'exp': math.exp,
-    }
-
-    def ev(xv):
-        ns[var] = float(xv)
-        try:
-            v = eval(code_obj, ns, {})
-            if isinstance(v, complex):
-                if abs(v.imag) < 1e-9:
-                    v = v.real
-                else:
-                    return None
-            v = float(v)
-            if math.isnan(v) or math.isinf(v):
-                return None
-            return v
-        except Exception:
-            return None
-
-    return ev
-
-
 def _make_evaluator(expr_str, var='x', angle_mode='rad'):
-    fecore, fecas = _get_cas()
-    parsed = None
-    if fecore is not None and fecas is not None:
-        try:
-            parsed = fecore.parse_expr(expr_str)
-        except Exception:
-            parsed = None
-    if parsed is not None and fecas is not None:
-        def ev_cas(xv):
-            try:
-                v = fecas.eval_num(parsed, {var: float(xv)}, angle_mode=angle_mode)
-                if v is not None and not (math.isnan(v) or math.isinf(v)):
-                    return float(v)
-                return None
-            except Exception:
-                return None
-        return ev_cas
-    return _compile_fallback(expr_str, var, angle_mode)
+    import fenum
+    cf = fenum.compile_float(expr_str)
+    if cf is None:
+        return lambda xv: None
+    return lambda xv: fenum.eval_float(cf, {var: float(xv)}, angle_mode=angle_mode)
 
 
 def _cas_diff(expr_str, var='x', order=1, angle_mode='rad'):

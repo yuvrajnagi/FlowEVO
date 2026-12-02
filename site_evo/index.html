@@ -143,19 +143,34 @@
       </div>
       <div class="core-chips" id="core-list">
         <span class="mod-chip"><b>FLOWEVO</b></span>
+        <span class="mod-chip"><b>FECTRL</b></span>
+        <span class="mod-chip"><b>FEHOME</b></span>
         <span class="mod-chip"><b>FEUI</b></span>
+        <span class="mod-chip"><b>FEPLT</b></span>
         <span class="mod-chip"><b>FE2D</b></span>
         <span class="mod-chip"><b>FEEDIT</b></span>
+        <span class="mod-chip"><b>FEEDP</b></span>
+        <span class="mod-chip"><b>FENUM</b></span>
         <span class="mod-chip"><b>FECORE</b></span>
+        <span class="mod-chip"><b>FEBASE</b></span>
         <span class="mod-chip"><b>FEPARSE</b></span>
+        <span class="mod-chip"><b>FEFMT</b></span>
         <span class="mod-chip"><b>FECAS</b></span>
+        <span class="mod-chip"><b>FESIMP</b></span>
+        <span class="mod-chip"><b>FEFAC</b></span>
         <span class="mod-chip"><b>FEALG</b></span>
+        <span class="mod-chip"><b>FEDIFF</b></span>
         <span class="mod-chip"><b>FECALC</b></span>
+        <span class="mod-chip"><b>FELIM</b></span>
         <span class="mod-chip"><b>FESTEP</b></span>
+        <span class="mod-chip"><b>FESTFAC</b></span>
         <span class="mod-chip"><b>FESTALG</b></span>
         <span class="mod-chip"><b>FESTCAL</b></span>
+        <span class="mod-chip"><b>FESTLIM</b></span>
         <span class="mod-chip"><b>FEGRPH</b></span>
         <span class="mod-chip"><b>FEGRX</b></span>
+        <span class="mod-chip"><b>FEGRUT</b></span>
+        <span class="mod-chip"><b>FEPOP</b></span>
         <span class="mod-chip"><b>FEAPPS</b></span>
         <span class="mod-chip"><b>FEAPPC</b></span>
         <span class="mod-chip"><b>FEAPPP</b></span>
@@ -206,8 +221,8 @@
         <div class="meter-track"><span class="meter-fill" id="ram-bar"></span></div>
       </div>
       <div class="budget-foot">
-        <span id="selected-summary">21 modules selected</span>
-        <span>TI-84 Evo budget: 512&nbsp;KB user RAM &middot; 3&nbsp;MB Archive &middot; every core module &le; 28&nbsp;KB (on-demand overlay loader)</span>
+        <span id="selected-summary">36 modules selected</span>
+        <span>TI-84 Evo budget: 512&nbsp;KB user RAM &middot; 3&nbsp;MB Archive &middot; every core module &le; 19&nbsp;KB (staged low-RAM overlay loader)</span>
       </div>
     </div>
   </div>
@@ -373,7 +388,7 @@
     </details>
     <details class="faq-item">
       <summary>RAM (memtarget=0) vs Archive (memtarget=1) — which should I choose?</summary>
-      <p>Leave <strong>Archive unchecked</strong> (<code>memtarget=0</code>, RAM) by default — this matches TI Connect Evo's own default for type-15 Python scripts and guarantees <code>import</code> resolution across modules. FlowEvo splits its core into 17 small (&le;&nbsp;28&nbsp;KB) on-demand overlay modules that load only when needed and automatically evict via <code>sys.modules</code> + <code>gc.collect()</code> to stay comfortably inside the TI-84 Evo's MicroPython heap. If you install all 4 optional packs alongside large existing files and hit an <code>NM</code> (storage full) error, try installing Core first or toggling Archive.</p>
+      <p>Leave <strong>Archive unchecked</strong> (<code>memtarget=0</code>, RAM) by default — this matches TI Connect Evo's own default for type-15 Python scripts and guarantees <code>import</code> resolution across modules. FlowEvo splits its core into 32 small (&le;&nbsp;19&nbsp;KB, with <code>FLOWEVO</code> &le;&nbsp;10.5&nbsp;KB) staged on-demand overlay modules that load only when needed and automatically evict via <code>sys.modules</code> + <code>gc.collect()</code> to stay comfortably inside the TI-84 Evo's ~124&nbsp;KB MicroPython runtime heap. If your calculator's RAM fills up mid-transfer (<code>NM</code> / Out of memory), the WebSerial installer automatically keeps <code>FLOWEVO</code> in RAM and switches remaining helper modules to Flash Archive (<code>memtarget=1</code>).</p>
     </details>
     <details class="faq-item">
       <summary>WebSerial says "No compatible ports found" or cannot connect.</summary>

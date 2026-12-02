@@ -1,15 +1,15 @@
-import feui;_H={'xl':'md','lg':'sm','md':'sm','sm':'xs','xs':'xs'};_J={'xl':'lg','lg':'md','md':'sm','sm':'sm','xs':'xs'};_D=('d','O');_q={'pi':'\u03c0','oo':'\u221e','inf':'\u221e','infinity':'\u221e','theta':'\u03b8','mu':'\u03bc','sigma':'\u03c3','lambda':'\u03bb','Delta':'\u0394','<=':'\u2264','>=':'\u2265','!=':'\u2260','->':'\u2192','=>':'\u2192','+-':'\u00b1','...':'\u2026','approx':'\u2248'};_I=('+','-','\u2212','=','<','>','<=','>=','!=','\u2264','\u2265','\u2260','->','=>','\u2192',':=','\u00b1','\u00d7','\u00f7','\u2248',)
+import feui;_p={'xl':'md','lg':'sm','md':'sm','sm':'xs','xs':'xs'};_w={'xl':'lg','lg':'md','md':'sm','sm':'sm','xs':'xs'};_o=('d','O');_i={'pi':'\u03c0','oo':'\u221e','inf':'\u221e','infinity':'\u221e','theta':'\u03b8','mu':'\u03bc','sigma':'\u03c3','lambda':'\u03bb','Delta':'\u0394','<=':'\u2264','>=':'\u2265','!=':'\u2260','->':'\u2192','=>':'\u2192','+-':'\u00b1','...':'\u2026','approx':'\u2248'};_s=('+','-','\u2212','=','<','>','<=','>=','!=','\u2264','\u2265','\u2260','->','=>','\u2192',':=','\u00b1','\u00d7','\u00f7','\u2248',)
 class MathBox:
  __slots__=('kind','size','w','h','ascent','descent','data','children')
  def __init__(a,kind,size,w,ascent,descent,data=None,children=None):a.kind=kind;a.size=size;a.w=int(w);a.ascent=int(ascent);a.descent=int(descent);a.h=a.ascent+a.descent;a.data=data;a.children=children if children is not None else[]
  def __getitem__(a,key):return getattr(a,key)
  def get(a,key,default=None):return getattr(a,key,default)
-def _i(s):
+def _b(s):
  if s is None:return('row',[])
  if isinstance(s,MathBox):return s
  if isinstance(s,tuple):return s
  return('sym',str(s))
-def _p(a):
+def _f(a):
  if a is None:return True
  if not isinstance(a,tuple)or len(a)==0:return False
  c=a[0]
@@ -20,44 +20,44 @@ def _p(a):
   return False
  if c in('sym','num','op')and not a[1]:return True
  return False
-def _y(a):
+def _m(a):
  if not isinstance(a,tuple)or not a:return False
  if a[0]=='caret':return True
  if a[0]=='row':
   for c in a[1]:
    if isinstance(c,tuple)and c and c[0]=='caret':return True
  return False
-def _G(text):
- if text in _q:return _q[text]
+def _q(text):
+ if text in _i:return _i[text]
  if len(text)==1 and text=="'":return '\u2032'
  if text=="''":return '\u2033'
  if text=='-':return '\u2212'
  if '-' in text and not any(c in text for c in(' ',)):text=text.replace('->','\u2192')
  return text
-def _B(b,a):
- if b in _D:return False
+def _n(b,a):
+ if b in _o:return False
  if a=='\u03b8':return True
  if len(a)==1:
   o=ord(a)
   if(65<=o<=90)or(97<=o<=122):return True
  return False
-def _s(a):b=feui.font_ascent(a);return(b*42)//100
+def _g(a):b=feui.font_ascent(a);return(b*42)//100
 def layout_2d(spec2d,size='md'):
  if isinstance(spec2d,MathBox):return spec2d
- a=_i(spec2d)
+ a=_b(spec2d)
  if not isinstance(a,tuple)or len(a)==0:return MathBox('empty',size,0,feui.font_ascent(size),feui.font_descent(size))
- t=a[0];l=feui.font_ascent(size);h=feui.font_descent(size);m=_H.get(size,'xs');al=_J.get(size,'sm')
+ t=a[0];l=feui.font_ascent(size);h=feui.font_descent(size);m=_p.get(size,'xs');al=_w.get(size,'sm')
  if t=='num':av=str(a[1]).replace('-','\u2212');w=feui.text_width(av,size);return MathBox('text',size,w,l,h,(av,False))
- if t=='sym':K=str(a[1]);q=_G(K);it=_B(K,q);w=feui.text_width(q,size)+(1 if it else 0);return MathBox('text',size,w,l,h,(q,it))
+ if t=='sym':K=str(a[1]);q=_q(K);it=_n(K,q);w=feui.text_width(q,size)+(1 if it else 0);return MathBox('text',size,w,l,h,(q,it))
  if t=='op':
   K=str(a[1])
   if K=='-':q='\u2212'
   elif K=='*':q='\u00b7'
   elif K=="'":q='\u2032'
   elif K=="''":q='\u2033'
-  else:q=_q.get(K,K)
+  else:q=_i.get(K,K)
   X=0;Y=0
-  if K in _I or q in _I:p=3 if size in('lg','xl')else 2;X=p;Y=p
+  if K in _s or q in _s:p=3 if size in('lg','xl')else 2;X=p;Y=p
   elif K=='*' or q=='\u00b7':X=1;Y=1
   elif K in(',',';'):Y=3 if size in('lg','xl')else 2
   w=X+feui.text_width(q,size)+Y;return MathBox('op',size,w,l,h,(q,X))
@@ -85,12 +85,12 @@ def layout_2d(spec2d,size='md'):
   else:pw=6 if size in('lg','xl')else(5 if ph>24 else 4)
   y=pw+v.w+pw;return MathBox('delim',size,y,pa,pd,(a9,bi,pw),[(pw,0,v)])
  if t=='abs':v=layout_2d(a[1],size);pa=max(l,v.ascent+1);pd=max(h,v.descent+1);bw=4 if size in('lg','xl')else 3;return MathBox('abs',size,bw+v.w+bw,pa,pd,bw,[(bw,0,v)])
- if t=='frac':az=layout_2d(a[1],al);aA=layout_2d(a[2],al);z=2 if size in('lg','xl')else 1;aB=2;a_=3 if size in('lg','xl')else 2;L=max(az.w,aA.w);Z=L+2*a_;y=Z+2;ax=_s(size);M=-ax-z//2;aC=M+z;aD=M-aB-az.descent;aE=aC+aB+aA.ascent;a0=1+(Z-az.w)//2;a1=1+(Z-aA.w)//2;fa=max(l,-(aD-az.ascent));fd=max(h,aE+aA.descent);return MathBox('frac',size,y,fa,fd,(1,M,Z,z),[(a0,aD,az),(a1,aE,aA)])
+ if t=='frac':az=layout_2d(a[1],al);aA=layout_2d(a[2],al);z=2 if size in('lg','xl')else 1;aB=2;a_=3 if size in('lg','xl')else 2;L=max(az.w,aA.w);Z=L+2*a_;y=Z+2;ax=_g(size);M=-ax-z//2;aC=M+z;aD=M-aB-az.descent;aE=aC+aB+aA.ascent;a0=1+(Z-az.w)//2;a1=1+(Z-aA.w)//2;fa=max(l,-(aD-az.ascent));fd=max(h,aE+aA.descent);return MathBox('frac',size,y,fa,fd,(1,M,Z,z),[(a0,aD,az),(a1,aE,aA)])
  if t=='pow':u=layout_2d(a[1],size);aQ=layout_2d(a[2],m);N=(l*55)//100;U=u.ascent-(l*35)//100;H=U if U>N else N;a2=-H;pa=max(u.ascent,H+aQ.ascent);pd=max(u.descent,aQ.descent-H);aF=1;return MathBox('pow',size,u.w+aF+aQ.w,pa,pd,None,[(0,0,u),(u.w+aF,a2,aQ)])
  if t=='sub':u=layout_2d(a[1],size);aR=layout_2d(a[2],m);O=max((l*35)//100,u.descent+1);sa=max(u.ascent,aR.ascent-O);sd=max(u.descent,O+aR.descent);return MathBox('sub',size,u.w+1+aR.w,sa,sd,None,[(0,0,u),(u.w+1,O,aR)])
  if t=='sqrt':
   ao=layout_2d(a[1],size);k=a[2]if len(a)>2 else None;z=2 if size in('lg','xl')else 1;P=2;rw=9 if size in('lg','xl')else 7;e=None;I=0
-  if k is not None and not _p(k):
+  if k is not None and not _f(k):
    e=layout_2d(k,m)
    if e.w>rw-3:I=e.w-(rw-3)
   elif k is not None and isinstance(k,tuple)and k[0]=='box':
@@ -118,8 +118,8 @@ def layout_2d(spec2d,size='md'):
    if W.w>J:J=W.w
   x+=(J+3)if J else 2;d.append((x,0,i));x+=i.w+(3 if size in('lg','xl')else 2);d.append((x,0,aG));x+=aG.w+1;d.append((x,0,ah));x+=ah.w+1;return MathBox('int',size,x,ia,aH,(sw,-ia,ia+aH),d)
  if t=='sum':
-  i=layout_2d(a[1],size);g=a[2]if len(a)>2 else None;s=a[3]if len(a)>3 else None;A=a[4]if len(a)>4 else None;_=20 if size in('lg','xl')else(15 if size=='md' else 12);ap=(_*3)//4;ax=_s(size);B=-ax-_//2;ai=B+_;j=None
-  if s is not None and g is not None:aS=('row',[_i(g),('op','='),_i(s)]);j=layout_2d(aS,m)
+  i=layout_2d(a[1],size);g=a[2]if len(a)>2 else None;s=a[3]if len(a)>3 else None;A=a[4]if len(a)>4 else None;_=20 if size in('lg','xl')else(15 if size=='md' else 12);ap=(_*3)//4;ax=_g(size);B=-ax-_//2;ai=B+_;j=None
+  if s is not None and g is not None:aS=('row',[_b(g),('op','='),_b(s)]);j=layout_2d(aS,m)
   elif s is not None:j=layout_2d(s,m)
   o=layout_2d(A,m)if A is not None else None;f=ap
   if j is not None and j.w>f:f=j.w
@@ -133,13 +133,13 @@ def layout_2d(spec2d,size='md'):
    if ly+j.descent>sd:sd=ly+j.descent
   bx=f+(4 if size in('lg','xl')else 3);d.append((bx,0,i));return MathBox('sum',size,bx+i.w,sa,sd,((f-ap)//2,B,ap,_),d)
  if t=='lim':
-  i=layout_2d(a[1],size);g=a[2]if len(a)>2 else('sym','x');au=a[3]if len(a)>3 else('num','0');aj=a[4]if len(a)>4 else None;C=layout_2d(('sym','lim'),size);aq=_i(au)
+  i=layout_2d(a[1],size);g=a[2]if len(a)>2 else('sym','x');au=a[3]if len(a)>3 else('num','0');aj=a[4]if len(a)>4 else None;C=layout_2d(('sym','lim'),size);aq=_b(au)
   if aj in('+','-'):aq=('pow',aq,('sym','\u2212' if aj=='-' else '+'))
-  Q=layout_2d(('row',[_i(g),('op','->'),aq]),m);f=max(C.w,Q.w);uy=h+1+Q.ascent;la=max(l,C.ascent,i.ascent);ld=max(h,uy+Q.descent,i.descent);bx=f+3;d=[((f-C.w)//2,0,C),((f-Q.w)//2,uy,Q),(bx,0,i)];return MathBox('row',size,bx+i.w,la,ld,None,d)
+  Q=layout_2d(('row',[_b(g),('op','->'),aq]),m);f=max(C.w,Q.w);uy=h+1+Q.ascent;la=max(l,C.ascent,i.ascent);ld=max(h,uy+Q.descent,i.descent);bx=f+3;d=[((f-C.w)//2,0,C),((f-Q.w)//2,uy,Q),(bx,0,i)];return MathBox('row',size,bx+i.w,la,ld,None,d)
  if t=='deriv':
   i=layout_2d(a[1],size);g=a[2]if len(a)>2 else('sym','x');aa=a[3]if len(a)>3 else 1
-  if aa and aa>1:aK=('pow',('sym','d'),('num',str(aa)));aL=('row',[('sym','d'),('pow',_i(g),('num',str(aa)))])
-  else:aK=('sym','d');aL=('row',[('sym','d'),_i(g)])
+  if aa and aa>1:aK=('pow',('sym','d'),('num',str(aa)));aL=('row',[('sym','d'),('pow',_b(g),('num',str(aa)))])
+  else:aK=('sym','d');aL=('row',[('sym','d'),_b(g)])
   D=layout_2d(('frac',aK,aL),size);E=a[1]
   if isinstance(E,tuple)and E and E[0]not in('paren','bracket','box'):i=layout_2d(('bracket',E),size)
   aB=2;da=max(D.ascent,i.ascent);dd=max(D.descent,i.descent);return MathBox('row',size,D.w+aB+i.w,da,dd,None,[(0,0,D),(D.w+aB,0,i)])
@@ -156,14 +156,14 @@ def layout_2d(spec2d,size='md'):
     if cb.ascent>row_a[r]:row_a[r]=cb.ascent
     if cb.descent>row_d[r]:row_d[r]=cb.descent
    aW.append(aX)
-  aY=7 if size in('lg','xl')else 5;aZ=3;R=sum(row_a[r]+row_d[r]for r in range(nrows))+aZ*(nrows-1);ax=_s(size);af=-ax-R//2;bw=5 if size in('lg','xl')else 4;d=[];cy=af
+  aY=7 if size in('lg','xl')else 5;aZ=3;R=sum(row_a[r]+row_d[r]for r in range(nrows))+aZ*(nrows-1);ax=_g(size);af=-ax-R//2;bw=5 if size in('lg','xl')else 4;d=[];cy=af
   for r in range(nrows):
    bl=cy+row_a[r];cx=bw+1
    for c in range(ae):cb=aW[r][c];d.append((cx+(f[c]-cb.w)//2,bl,cb));cx+=f[c]+aY
    cy+=row_a[r]+row_d[r]+aZ
   L=sum(f)+aY*max(0,ae-1)+2;ma=max(l,-af+1);md=max(h,af+R+1);return MathBox('mat',size,bw+L+bw,ma,md,(bw,af,R),d)
  if t=='box':
-  ar=str(a[1])if len(a)>1 and a[1]else '';S=a[2]if len(a)>2 else None;ak=bool(a[3])if len(a)>3 else False;a3=_p(S);a4=_y(S)
+  ar=str(a[1])if len(a)>1 and a[1]else '';S=a[2]if len(a)>2 else None;ak=bool(a[3])if len(a)>3 else False;a3=_f(S);a4=_m(S)
   if a3:at=m;lw=feui.text_width(ar,at)if ar else 0;a5=10 if size in('lg','xl')else 8;bw=max(a5,lw+4);ba=l+1;bd=h+1;return MathBox('empty_box',size,bw,ba,bd,(ar,at,ak,a4),[])
   F=layout_2d(S,size);return MathBox('filled_box',size,F.w,F.ascent,F.descent,ak,[(0,0,F)])
  av=str(a);return MathBox('text',size,feui.text_width(av,size),l,h,(av,False))
@@ -176,14 +176,14 @@ def layout_2d_fit(spec2d,max_w,max_h,preferred='lg'):
   f=a[i];b=layout_2d(spec2d,f);e=b;c=f
   if b.w<=max_w and b.h<=max_h:return b,f
  return e,c
-def _n(x,a,j,h,b,f):
+def _c(x,a,j,h,b,f):
  if h<=14:k='(' if b else ')';feui.draw_text(x,a+(h-feui.line_height('sm'))//2,k,f,'sm');return
  e=x+1 if b else x+j-2;g=x+j-1 if b else x;c=min(6,h//4);feui.fill_rect(e,a+c,1,max(1,h-2*c),f)
  if h>=26:d=h//4;i=e+(1 if b else-1);feui.fill_rect(i,a+d,1,h-2*d,f)
  feui.draw_line(e,a+c,g,a,f);feui.draw_line(e,a+h-1-c,g,a+h-1,f)
-def _f(x,b,d,h,a,c):e=x+1 if a else x+d-2;feui.fill_rect(e,b,1,h,c);f=e if a else x;feui.fill_rect(f,b,d-1,1,c);feui.fill_rect(f,b+h-1,d-1,1,c)
-def _j(x,a,i,h,b,c):e=x+i//2;d=x+i-1 if b else x;f=x if b else x+i-1;g=a+h//2;feui.draw_line(d,a,e,a+2,c);feui.draw_line(e,a+2,e,g-2,c);feui.draw_line(e,g-2,f,g,c);feui.draw_line(f,g,e,g+2,c);feui.draw_line(e,g+2,e,a+h-3,c);feui.draw_line(e,a+h-3,d,a+h-1,c)
-def _x(x,a,c,h,b):d=a+h-1;e=a+h//2;f=x+(c*58)//100;feui.fill_rect(x,a,c,1,b);feui.fill_rect(x+c-1,a,1,3,b);feui.draw_line(x,a,f,e,b);feui.draw_line(x+1,a,f+1,e,b);feui.draw_line(f,e,x,d,b);feui.fill_rect(x,d,c,1,b);feui.fill_rect(x+c-1,d-2,1,3,b)
+def _a(x,b,d,h,a,c):e=x+1 if a else x+d-2;feui.fill_rect(e,b,1,h,c);f=e if a else x;feui.fill_rect(f,b,d-1,1,c);feui.fill_rect(f,b+h-1,d-1,1,c)
+def _d(x,a,i,h,b,c):e=x+i//2;d=x+i-1 if b else x;f=x if b else x+i-1;g=a+h//2;feui.draw_line(d,a,e,a+2,c);feui.draw_line(e,a+2,e,g-2,c);feui.draw_line(e,g-2,f,g,c);feui.draw_line(f,g,e,g+2,c);feui.draw_line(e,g+2,e,a+h-3,c);feui.draw_line(e,a+h-3,d,a+h-1,c)
+def _j(x,a,c,h,b):d=a+h-1;e=a+h//2;f=x+(c*58)//100;feui.fill_rect(x,a,c,1,b);feui.fill_rect(x+c-1,a,1,3,b);feui.draw_line(x,a,f,e,b);feui.draw_line(x+1,a,f+1,e,b);feui.draw_line(f,e,x,d,b);feui.fill_rect(x,d,c,1,b);feui.fill_rect(x+c-1,d-2,1,3,b)
 def draw_2d(x,y_baseline,box,fg_rgb,theme=None):
  if isinstance(box,tuple):box=layout_2d(box)
  if box is None:return
@@ -205,9 +205,9 @@ def draw_2d(x,y_baseline,box,fg_rgb,theme=None):
  if k=='delim':
   C,K,p=box.data;b=d-box.ascent;D=box.h;t=feui.font_ascent(box.size)+feui.font_descent(box.size)
   if D<=t+3:feui.draw_text_baseline(x,d,C,fg_rgb,size=box.size);feui.draw_text_baseline(x+box.w-p+1,d,K,fg_rgb,size=box.size)
-  elif C=='(':_n(x,b,p,D,True,fg_rgb);_n(x+box.w-p,b,p,D,False,fg_rgb)
-  elif C=='[':_f(x,b,p,D,True,fg_rgb);_f(x+box.w-p,b,p,D,False,fg_rgb)
-  else:_j(x,b,p,D,True,fg_rgb);_j(x+box.w-p,b,p,D,False,fg_rgb)
+  elif C=='(':_c(x,b,p,D,True,fg_rgb);_c(x+box.w-p,b,p,D,False,fg_rgb)
+  elif C=='[':_a(x,b,p,D,True,fg_rgb);_a(x+box.w-p,b,p,D,False,fg_rgb)
+  else:_d(x,b,p,D,True,fg_rgb);_d(x+box.w-p,b,p,D,False,fg_rgb)
   for f,j,l in box.children:draw_2d(x+f,d+j,l,fg_rgb,theme)
   return
  if k=='abs':
@@ -227,11 +227,11 @@ def draw_2d(x,y_baseline,box,fg_rgb,theme=None):
   for f,j,l in box.children:draw_2d(x+f,d+j,l,fg_rgb,theme)
   return
  if k=='sum':
-  S,a,M,T=box.data;_x(x+S,d+a,M,T,fg_rgb)
+  S,a,M,T=box.data;_j(x+S,d+a,M,T,fg_rgb)
   for f,j,l in box.children:draw_2d(x+f,d+j,l,fg_rgb,theme)
   return
  if k=='mat':
-  n,a,N=box.data;_f(x,d+a,n,N,True,fg_rgb);_f(x+box.w-n,d+a,n,N,False,fg_rgb)
+  n,a,N=box.data;_a(x,d+a,n,N,True,fg_rgb);_a(x+box.w-n,d+a,n,N,False,fg_rgb)
   for f,j,l in box.children:draw_2d(x+f,d+j,l,fg_rgb,theme)
   return
  for f,j,l in box.children:draw_2d(x+f,d+j,l,fg_rgb,theme)

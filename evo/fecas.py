@@ -1,67 +1,99 @@
-# FlowEvo Symbolic CAS Router (lazy-loads fealg, fecalc, and optional fepk* packs on demand)
-# Pure CircuitPython/MicroPython-compatible Python.
-
-import math
+# FlowEvo Staged Symbolic CAS Router (lazy-loads & evicts parser, solver, and formatter)
+import gc
 import sys
 import fecore as fc
-from fecore import (Expr, Int, Flt, Sym, Call, Rel, Vec, Mat, Lst, Str, ZERO, ONE, HALF, I, UNDEF, igcd, ilcm, is_exact_num, is_zero, is_one, is_inf, num_as_rat, mk_add, mk_mul, has_sym, free_vars, subst, eval_call_basic)
-from feparse import (eval_complex, eval_num_ast as eval_num, parse_expr, parse_expr_info, to_str, approx_str, to_2d, exact_sci_parts, expr_to_poly_1var, poly1_deg, poly1_divmod, poly1_gcd, poly1_to_expr)
+from fecore import (
+    Expr, Int, Flt, Sym, Call, Rel, Vec, Mat, Lst, Str, ZERO, ONE, HALF, I, UNDEF,
+    igcd, ilcm, is_zero, is_one, is_inf, mk_add, mk_mul, has_sym, free_vars, subst,
+    eval_call_basic, eval_complex, eval_num_ast as eval_num,
+)
 
 def _c(n, *a): return Call(n, a)
 _ec = eval_call_basic
 _hv = has_sym
 _fv = free_vars
 _sb = subst
-_p1 = expr_to_poly_1var
 _z = is_zero
 _o = is_one
 _in = is_inf
-_em = is_exact_num
 _ma = mk_add
 _mm = mk_mul
 _en = eval_num
 
-# ---- Lazy Sub-Engine Accessors ----
+_EVAL_DEPTH = 0
+
+
+def _evict_mods(names):
+    freed = False
+    for m in names:
+        if sys.modules.get(m) is not None:
+            del sys.modules[m]
+            freed = True
+    if freed:
+        gc.collect()
+
+
+# ---- Lazy Sub-Engine Accessors & Public Delegators ----
+
+def _simp():
+    import fesimp
+    return fesimp
+
+def _fac():
+    import fefac
+    return fefac
 
 def _alg():
     import fealg
     return fealg
 
+def _diff():
+    import fediff
+    return fediff
+
 def _calc():
     import fecalc
     return fecalc
 
+def _lim():
+    import felim
+    return felim
+
 def _S(e, am='rad', keep_rat=True):
     if e.tag in ('int', 'rat', 'flt', 'sym', 'str'):
         return e
-    return _alg().simplify_expr(e, am, keep_rat)
+    return _simp().simplify_expr(e, am, keep_rat)
 
-def _ex(e): return _alg().expand_expr(e)
-def _af(e): return _alg()._af(e)
+def _ex(e): return _simp().expand_expr(e)
+def _af(e): return _simp()._af(e)
 def _s1(eq, v, ac=False, am='rad'): return _alg().solve_1var(eq, v, ac, am)
-def _df(e, v, order=1): return _calc().diff_expr(e, v, order)
+def _df(e, v, order=1): return _diff().diff_expr(e, v, order)
 def _ii(e, v): return _calc().indef_integrate(e, v)
 
-def expand_expr(e): return _alg().expand_expr(e)
-def combine_fraction(e): return _alg().combine_fraction(e)
-def simplify_expr(e, angle_mode='rad', keep_rat=True): return _alg().simplify_expr(e, angle_mode, keep_rat)
-def factor_expr(e): return _alg().factor_expr(e)
-def partfrac_expr(e, v=None): return _alg().partfrac_expr(e, v)
-def poly_quo_rem(a, b, v=None): return _alg().poly_quo_rem(a, b, v)
-def complete_square(e, v=None): return _alg().complete_square(e, v)
+def expand_expr(e): return _simp().expand_expr(e)
+def combine_fraction(e): return _simp().combine_fraction(e)
+def simplify_expr(e, angle_mode='rad', keep_rat=True): return _simp().simplify_expr(e, angle_mode, keep_rat)
+def factor_expr(e): return _fac().factor_expr(e)
+def partfrac_expr(e, v=None): return _fac().partfrac_expr(e, v)
+def poly_quo_rem(a, b, v=None): return _fac().poly_quo_rem(a, b, v)
+def complete_square(e, v=None): return _fac().complete_square(e, v)
 def solve_1var(eq, v, allow_complex=False, angle_mode='rad', depth=0): return _alg().solve_1var(eq, v, allow_complex, angle_mode, depth)
 def solve_system(eqs, var_list, angle_mode='rad'): return _alg().solve_system(eqs, var_list, angle_mode)
 def solve_ineq(rel, v, angle_mode='rad'): return _alg().solve_ineq(rel, v, angle_mode)
-def diff_expr(e, var_name, order=1): return _calc().diff_expr(e, var_name, order)
+def diff_expr(e, var_name, order=1): return _diff().diff_expr(e, var_name, order)
 def indef_integrate(e, v, depth=0): return _calc().indef_integrate(e, v, depth)
 integrate_indef = indef_integrate
 def def_integrate(e, v, lo, hi, angle_mode='rad'): return _calc().def_integrate(e, v, lo, hi, angle_mode)
-def limit_expr(e, v, target, direc=None, angle_mode='rad'): return _calc().limit_expr(e, v, target, direc, angle_mode)
-def sum_expr(e, v, lo, hi, angle_mode='rad'): return _calc().sum_expr(e, v, lo, hi, angle_mode)
-def taylor_expr(e, v, center=ZERO, order=5, angle_mode='rad'): return _calc().taylor_expr(e, v, center, order, angle_mode)
-def riemann_expr(e, v, lo, hi, n, method=Str('left'), angle_mode='rad'): return _calc().riemann_expr(e, v, lo, hi, n, method, angle_mode)
+def limit_expr(e, v, target, direc=None, angle_mode='rad'): return _lim().limit_expr(e, v, target, direc, angle_mode)
+def sum_expr(e, v, lo, hi, angle_mode='rad'): return _lim().sum_expr(e, v, lo, hi, angle_mode)
+def taylor_expr(e, v, center=ZERO, order=5, angle_mode='rad'): return _lim().taylor_expr(e, v, center, order, angle_mode)
+def riemann_expr(e, v, lo, hi, n, method=Str('left'), angle_mode='rad'): return _lim().riemann_expr(e, v, lo, hi, n, method, angle_mode)
+def parse_expr(t, angle_mode='rad'): import feparse; return feparse.parse_expr(t, angle_mode)
+def to_str(e, plus_c=False): import fefmt; return fefmt.to_str(e, plus_c)
+def to_2d(e, plus_c=False): import fefmt; return fefmt.to_2d(e, plus_c)
+def approx_str(e, digits=6, angle_mode='rad'): import fefmt; return fefmt.approx_str(e, digits, angle_mode)
 
-# ---- Dynamic Per-Command Optional Pack Registry (Zero Eager Pack Loading!) ----
+# ---- Dynamic Per-Command Optional Pack Registry ----
 
 _PACK_CMDS = {}
 _CMD_TO_PACK = {
@@ -75,25 +107,27 @@ _CMD_TO_PACK = {
 }
 _PACKS_TRIED = set()
 
+
 def register_pack_cmd(name, fn, pack=None):
     nl = name.lower()
     _PACK_CMDS[nl] = (fn, pack or _CMD_TO_PACK.get(nl))
     fc.register_func_name(nl)
     if name != nl: fc.register_func_name(name)
 
+
 def _ensure_pack(mn):
-    if not mn: return
-    if mn in sys.modules:
-        if sys.modules[mn] is not None:
-            return
+    if not mn or mn in sys.modules or mn in _PACKS_TRIED:
         return
-    if mn in _PACKS_TRIED: return
     _PACKS_TRIED.add(mn)
-    try: __import__(mn)
-    except Exception: pass
+    try:
+        __import__(mn)
+    except Exception:
+        pass
+
 
 def _pack_ok(pm):
     return True if (pm is None or pm not in sys.modules) else (sys.modules[pm] is not None)
+
 
 def _pick_var(e, default='x'):
     vs = _fv(e)
@@ -102,112 +136,62 @@ def _pick_var(e, default='x'):
         if c in vs: return c
     return sorted(vs)[0]
 
-# ---- Matrix & Vector Helpers ----
 
-def _mdet(M):
-    rs, n = M.rows, len(M.rows)
-    if not n or any(len(r) != n for r in rs): return UNDEF
-    if n == 1: return rs[0][0]
-    if n == 2: return _S(rs[0][0] * rs[1][1] - rs[0][1] * rs[1][0])
-    return _S(_ma([Int(-1 if (j & 1) else 1) * rs[0][j] * _mdet(Mat(tuple(r[:j] + r[j + 1:] for r in rs[1:]))) for j in range(n)]))
+# ---- Phase 2 Candidate Alternate Forms (AST-only, formatted in Phase 3) ----
 
-def _minv(M):
-    rs, n = M.rows, len(M.rows)
-    if not n or any(len(r) != n for r in rs): return UNDEF
-    aug = [list(rs[i]) + [ONE if i == j else ZERO for j in range(n)] for i in range(n)]
-    for col in range(n):
-        piv = next((r for r in range(col, n) if not _z(aug[r][col])), -1)
-        if piv < 0: return Str('singular matrix')
-        aug[col], aug[piv] = aug[piv], aug[col]; pv = aug[col][col]
-        for j in range(2 * n): aug[col][j] = _S(aug[col][j] / pv)
-        for r in range(n):
-            if r != col and not _z(aug[r][col]):
-                fac = aug[r][col]
-                for j in range(2 * n): aug[r][j] = _S(aug[r][j] - fac * aug[col][j])
-    return Mat(tuple(tuple(aug[i][n:]) for i in range(n)))
-
-def _mmul(fs):
-    acc = fs[0]
-    for f in fs[1:]:
-        if acc.tag == 'mat' and f.tag == 'mat':
-            r1, c1, r2, c2 = len(acc.rows), len(acc.rows[0]), len(f.rows), len(f.rows[0])
-            if c1 != r2: return UNDEF
-            acc = Mat(tuple(tuple(_S(_ma([acc.rows[i][k] * f.rows[k][j] for k in range(c1)])) for j in range(c2)) for i in range(r1)))
-        elif acc.tag == 'mat': acc = Mat(tuple(tuple(_S(c * f) for c in r) for r in acc.rows))
-        elif f.tag == 'mat': acc = Mat(tuple(tuple(_S(acc * c) for c in r) for r in f.rows))
-        else: acc = acc * f
-    return acc
-
-def _mpow(M, n):
-    sz = len(M.rows)
-    if not sz or any(len(r) != sz for r in M.rows): return UNDEF
-    eye = Mat(tuple(tuple(ONE if i == j else ZERO for j in range(sz)) for i in range(sz)))
-    if n == 0: return eye
-    if n < 0: im = _minv(M); return im if im.tag != 'mat' else _mpow(im, -n)
-    acc, cur, k = eye, M, n
-    while k:
-        if k & 1: acc = _mmul([acc, cur])
-        k >>= 1
-        if k: cur = _mmul([cur, cur])
-    return acc
-
-# ---- F4 Alternate Forms ----
-
-def _forms(expr, primary, is_anti, ivar, ig, am='rad'):
-    forms, seen = [], {primary}
-    def _add(lbl, ev):
-        if ev is None or ev == UNDEF or ev.tag == 'str': return
-        s = to_str(ev)
-        if s not in seen: seen.add(s); forms.append((lbl, s, to_2d(ev)))
-    if expr.tag in ('str', 'rel', 'lst', 'vec', 'set', 'mat') or expr == UNDEF or _in(expr): return forms
+def _collect_forms(expr, is_anti, ivar, ig, am='rad', hw=False):
+    cands = []
+    if expr.tag in ('str', 'rel', 'lst', 'vec', 'set', 'mat') or expr == UNDEF or _in(expr):
+        return cands
     if is_anti and ivar and ig is not None:
-        d = _S(_df(expr, ivar, 1), am)
-        if d != UNDEF:
-            same = (d == ig) or _z(_S(d - ig, am))
-            if not same:
-                same = sum(1 for tx in (0.37, 0.83, 1.41)
-                           for v1, v2 in ((_en(d, {ivar: tx}, angle_mode=am), _en(ig, {ivar: tx}, angle_mode=am)),)
-                           if v1 is not None and v2 is not None and abs(v1 - v2) <= 1e-5 * max(1.0, abs(v2))) >= 2
-            sh = ig if same else d
-            forms.append(('d/dx: matches the integrand' if same else 'd/dx of the answer', to_str(sh), to_2d(sh)))
+        try:
+            d = _S(_df(expr, ivar, 1), am)
+            if d != UNDEF:
+                same = (d == ig) or _z(_S(d - ig, am))
+                if not same:
+                    same = sum(1 for tx in (0.37, 0.83, 1.41)
+                               for v1, v2 in ((_en(d, {ivar: tx}, angle_mode=am), _en(ig, {ivar: tx}, angle_mode=am)),)
+                               if v1 is not None and v2 is not None and abs(v1 - v2) <= 1e-5 * max(1.0, abs(v2))) >= 2
+                cands.append(('d/dx: matches the integrand' if same else 'd/dx of the answer', ig if same else d, True))
+        except (Exception, MemoryError):
+            pass
     fvs = _fv(expr)
     if fvs or expr.tag not in ('int', 'rat', 'flt', 'sym'):
-        try: _add('simplified', _S(expr, am))
+        try: cands.append(('simplified', _S(expr, am), False))
         except (Exception, MemoryError): pass
     if expr.tag == 'add':
-        try: _add('one fraction', combine_fraction(expr))
+        try: cands.append(('one fraction', combine_fraction(expr), False))
         except (Exception, MemoryError): pass
-    if fvs:
+    low_m = hw and gc.mem_free() < 38000
+    if fvs and not low_m:
         try:
             fe = factor_expr(expr)
-            if fe.tag in ('mul', 'pow'): _add('factored', fe)
+            if fe.tag in ('mul', 'pow'): cands.append(('factored', fe, False))
         except (Exception, MemoryError): pass
         try:
             ee = _ex(expr)
-            if ee.tag == 'add': _add('expanded', ee)
+            if ee.tag == 'add': cands.append(('expanded', ee, False))
         except (Exception, MemoryError): pass
-        if len(fvs) == 1:
+        if len(fvs) == 1 and not (hw and gc.mem_free() < 38000):
             v1 = next(iter(fvs))
-            try: _add('completed square', complete_square(expr, v1))
+            try:
+                cs = complete_square(expr, v1)
+                if cs is not None: cands.append(('completed square', cs, False))
             except (Exception, MemoryError): pass
             try:
-                n, d = _af(expr)
+                sm = _simp()
+                n, d = sm._af(expr)
                 if not _o(d):
-                    pn, pd = _p1(n, v1), _p1(d, v1)
-                    if pn is not None and pd and poly1_deg(pd) >= 1 and poly1_deg(pn) >= poly1_deg(pd):
-                        qd, rd = poly1_divmod(pn, pd); qe, re = poly1_to_expr(qd, v1), poly1_to_expr(rd, v1)
-                        _add('long division', qe if _z(re) else qe + re / d)
+                    pn, pd = sm.expr_to_poly_1var(n, v1), sm.expr_to_poly_1var(d, v1)
+                    if pn is not None and pd and sm.poly1_deg(pd) >= 1 and sm.poly1_deg(pn) >= sm.poly1_deg(pd):
+                        qd, rd = sm.poly1_divmod(pn, pd)
+                        qe, re = sm.poly1_to_expr(qd, v1), sm.poly1_to_expr(rd, v1)
+                        cands.append(('long division', qe if _z(re) else qe + re / d, False))
             except (Exception, MemoryError): pass
-    if expr.tag == 'rat' and abs(expr.p) > expr.q:
-        sgn, (w, r) = (-1 if expr.p < 0 else 1), divmod(abs(expr.p), expr.q)
-        ms = ('-' if sgn < 0 else '') + str(w) + ' ' + str(r) + '/' + str(expr.q)
-        if ms not in seen:
-            seen.add(ms); forms.append(('mixed number', ms, ('row', [('num', str(sgn * w)), ('frac', ('num', str(r)), ('num', str(expr.q)))])))
-    dec = approx_str(expr, 6, am)
-    if dec is not None and dec not in seen: seen.add(dec); forms.append(('decimal', dec, ('num', dec)))
-    return forms
+    return cands
 
-# ---- Top-Level Command Evaluator & eval_cas ----
+
+# ---- Top-Level Command Evaluator & Staged eval_cas ----
 
 def _sub_env(e, env, skip=None):
     if not env: return e
@@ -224,20 +208,12 @@ def _sub_env(e, env, skip=None):
         e = _sb(e, k, ev)
     return e
 
-def _fsci(e, us):
-    if not us or not _em(e): return None
-    sp = exact_sci_parts(*num_as_rat(e))
-    if sp is None or abs(sp[1]) < 15: return None
-    m, e10 = sp; es = str(e10) if e10 >= 0 else '(' + str(e10) + ')'
-    if m == '1': return ('10^' + es, ('pow', ('num', '10'), ('num', str(e10))))
-    if m == '-1': return ('-10^' + es, ('row', [('op', '\u2212'), ('pow', ('num', '10'), ('num', str(e10)))]))
-    msp = ('row', [('op', '\u2212'), ('num', m[1:])]) if m.startswith('-') else ('num', m)
-    return (m + '*10^' + es, ('row', [msp, ('op', '\u00d7'), ('pow', ('num', '10'), ('num', str(e10)))]))
 
 def _fsols(sols, v):
     if not sols: return Str('no solution')
     eqs = [Rel('=', Sym(v), s) for s in sols]
     return eqs[0] if len(eqs) == 1 else Lst(tuple(eqs))
+
 
 def _cpack(fn, args, env, am):
     try: r = fn(args, env, am)
@@ -248,8 +224,10 @@ def _cpack(fn, args, env, am):
         if 'exact' in r: return Str(str(r['exact']))
     return Str(str(r))
 
+
 def _gv(a, i, default):
     return a[i].name if (len(a) > i and a[i].tag == 'sym') else default
+
 
 def _eval_ast(e, env, simp, am, ctx):
     ev = lambda x, s=True: _eval_ast(x, env, s, am, {})
@@ -273,10 +251,8 @@ def _eval_ast(e, env, simp, am, ctx):
             _ensure_pack(_CMD_TO_PACK[nl])
         if nl in _PACK_CMDS:
             fn, pm = _PACK_CMDS[nl]
-            if _pack_ok(pm):
-                return _cpack(fn, a, env, am)
-            if nl not in ('dot', 'cross', 'norm'):
-                return Str('pack not installed: ' + str(pm))
+            if _pack_ok(pm): return _cpack(fn, a, env, am)
+            if nl not in ('dot', 'cross', 'norm'): return Str('pack not installed: ' + str(pm))
         if nm == 'factor' and a: return factor_expr(ev(a[0], False))
         if nm == 'expand' and a: return _ex(ev(a[0], False))
         if nm in ('simplify', 'normal', 'ratnormal') and a: return _S(ev(a[0], False), am, False)
@@ -343,13 +319,14 @@ def _eval_ast(e, env, simp, am, ctx):
                         for i in range(a1.v): r *= (a0.v - i)
                     return Int(r)
             if nm == 'gcd':
-                v = _pick_var(a0 + a1); p0, p1 = _p1(a0, v), _p1(a1, v)
-                if p0 is not None and p1 is not None: return poly1_to_expr(poly1_gcd(p0, p1), v)
+                sm = _simp(); v = _pick_var(a0 + a1)
+                p0, p1 = sm.expr_to_poly_1var(a0, v), sm.expr_to_poly_1var(a1, v)
+                if p0 is not None and p1 is not None: return sm.poly1_to_expr(sm.poly1_gcd(p0, p1), v)
         if nm in ('det', 'inv', 'transpose') and len(a) == 1:
             a0 = ev(a[0])
             if a0.tag == 'mat':
-                if nm == 'det': return _mdet(a0)
-                if nm == 'inv': return _minv(a0)
+                if nm == 'det': return _alg().mat_det(a0)
+                if nm == 'inv': return _alg().mat_inv(a0)
                 return Mat(tuple(tuple(a0.rows[r][c] for r in range(len(a0.rows))) for c in range(len(a0.rows[0])))) if a0.rows else a0
         if nm in ('dot', 'cross') and len(a) == 2:
             a0, a1 = ev(a[0]), ev(a[1])
@@ -376,7 +353,7 @@ def _eval_ast(e, env, simp, am, ctx):
         return _S(res, am, True) if simp else res
     if t == 'mul':
         fs = [ev(x, simp) for x in e.factors]
-        if any(f.tag == 'mat' for f in fs): return _mmul(fs)
+        if any(f.tag == 'mat' for f in fs): return _alg().mat_mul(fs)
         if any(f.tag in ('lst', 'vec') for f in fs):
             vs = [f for f in fs if f.tag in ('lst', 'vec')]
             if len(vs) != 1: return UNDEF
@@ -386,43 +363,116 @@ def _eval_ast(e, env, simp, am, ctx):
         return _S(res, am, True) if simp else res
     if t == 'pow':
         b, ex = ev(e.base, simp), ev(e.exp, simp)
-        if b.tag == 'mat' and ex.tag == 'int': return _mpow(b, ex.v)
+        if b.tag == 'mat' and ex.tag == 'int': return _alg().mat_pow(b, ex.v)
         res = b ** ex
         return _S(res, am, True) if simp else res
     if t in ('lst', 'vec'): return (Lst if t == 'lst' else Vec)(tuple(ev(x, simp) for x in e.items))
     if t == 'mat': return Mat(tuple(tuple(ev(c, simp) for c in r) for r in e.rows))
     return e
 
+
 def _err(msg, exact=''):
     return {'ok': False, 'expr': None, 'exact': exact, 'approx': None, 'spec2d': ('sym', exact), 'forms': [], 'is_antideriv': False, 'error': msg}
 
-def eval_cas(text, env=None, simplify=True, angle_mode='rad'):
+
+def eval_cas(text, env=None, simplify=True, angle_mode='rad', want_forms=True):
+    global _EVAL_DEPTH
+    _EVAL_DEPTH += 1
+    hw = (_EVAL_DEPTH == 1) and (getattr(gc, 'mem_free', None) is not None)
     try:
-        ast, us = (text, False) if isinstance(text, Expr) else parse_expr_info(str(text), angle_mode)
-    except Exception as ex:
-        return _err('Syntax error: ' + str(ex))
-    ctx = {'is_antideriv': False, 'ivar': None, 'integrand': None}
-    try:
-        res = _eval_ast(ast, env, simplify, angle_mode, ctx)
-    except ZeroDivisionError:
-        return _err('undefined (division by 0)', 'undefined')
-    except Exception as ex:
-        return _err(str(ex))
-    if res == UNDEF: return _err('undefined', 'undefined')
-    is_anti = bool(ctx['is_antideriv'])
-    sf = _fsci(res, us)
-    if sf is not None: exact_s, sp2d = sf
-    elif res.tag == 'lst' and res.items and all(x.tag == 'rel' and x.op == '=' for x in res.items):
-        exact_s = ', '.join(to_str(x) for x in res.items)
-        row = []
-        for i, x in enumerate(res.items):
-            if i: row.append(('op', ', '))
-            row.append(to_2d(x))
-        sp2d = ('row', row)
-    else:
-        exact_s, sp2d = to_str(res, is_anti), to_2d(res, is_anti)
-    apx = approx_str(res, 6, angle_mode) if not is_anti else None
-    if apx == exact_s: apx = None
-    return {'ok': True, 'expr': res, 'exact': exact_s, 'approx': apx, 'spec2d': sp2d,
-            'forms': _forms(res, exact_s, is_anti, ctx['ivar'], ctx['integrand'], angle_mode),
-            'is_antideriv': is_anti, 'error': None}
+        # ---- Phase 1: Parse input & relevant env strings, then evict feparse ----
+        try:
+            if isinstance(text, Expr):
+                ast, us = text, False
+            else:
+                import feparse
+                ast, us = feparse.parse_expr_info(str(text), angle_mode)
+            work_env = env
+            if env:
+                need = _fv(ast)
+                if any(isinstance(env.get(k), str) for k in need):
+                    import feparse
+                    work_env = dict(env)
+                    for k in need:
+                        v = work_env.get(k)
+                        if isinstance(v, str):
+                            try: work_env[k] = feparse.parse_expr(v, angle_mode)
+                            except Exception: pass
+        except Exception as ex:
+            return _err('Syntax error: ' + str(ex))
+        if hw:
+            _evict_mods(('feparse', 'febase'))
+
+        # ---- Phase 2: Evaluate AST & collect raw alternate forms, then evict solvers ----
+        ctx = {'is_antideriv': False, 'ivar': None, 'integrand': None}
+        try:
+            res = _eval_ast(ast, work_env, simplify, angle_mode, ctx)
+            if env is not None and work_env is not env:
+                for k, v in work_env.items():
+                    if k not in env or env[k] != v:
+                        if not isinstance(env.get(k), str) or not isinstance(v, Expr):
+                            env[k] = v
+                if ast.tag == 'call' and ast.name == 'assign' and len(ast.args) == 2 and ast.args[0].tag == 'sym':
+                    env[ast.args[0].name] = work_env[ast.args[0].name]
+        except ZeroDivisionError:
+            return _err('undefined (division by 0)', 'undefined')
+        except Exception as ex:
+            return _err(str(ex))
+        if res == UNDEF:
+            return _err('undefined', 'undefined')
+        is_anti = bool(ctx['is_antideriv'])
+        if hw:
+            _evict_mods(('fecalc', 'felim', 'fealg'))
+        raw_forms = _collect_forms(res, is_anti, ctx['ivar'], ctx['integrand'], angle_mode, hw) if want_forms else []
+        if hw:
+            _evict_mods(('fecalc', 'fediff', 'felim', 'fefac', 'fealg', 'fesimp', 'febase'))
+
+        # ---- Phase 3: Format strings, 2D specs, approx & forms via fefmt ----
+        import fefmt
+        sf = fefmt.fsci(res, us)
+        if sf is not None:
+            exact_s, sp2d = sf
+        elif res.tag == 'lst' and res.items and all(x.tag == 'rel' and x.op == '=' for x in res.items):
+            exact_s = ', '.join(fefmt.to_str(x) for x in res.items)
+            if want_forms:
+                row = []
+                for i, x in enumerate(res.items):
+                    if i: row.append(('op', ', '))
+                    row.append(fefmt.to_2d(x))
+                sp2d = ('row', row)
+            else:
+                sp2d = ('sym', exact_s)
+        else:
+            exact_s = fefmt.to_str(res, is_anti)
+            sp2d = fefmt.to_2d(res, is_anti) if want_forms else ('sym', exact_s)
+
+        apx = None if is_anti else fefmt.approx_str(res, 6, angle_mode)
+        in_spec = fefmt.to_2d(ast) if want_forms else None
+        forms = []
+        if want_forms:
+            seen = {exact_s}
+            for lbl, ev, force in raw_forms:
+                if ev is None or ev == UNDEF or ev.tag == 'str':
+                    continue
+                s = fefmt.to_str(ev)
+                if force or s not in seen:
+                    seen.add(s)
+                    forms.append((lbl, s, fefmt.to_2d(ev)))
+            if res.tag == 'rat' and abs(res.p) > res.q:
+                sgn, (w, r) = (-1 if res.p < 0 else 1), divmod(abs(res.p), res.q)
+                ms = ('-' if sgn < 0 else '') + str(w) + ' ' + str(r) + '/' + str(res.q)
+                if ms not in seen:
+                    seen.add(ms)
+                    forms.append(('mixed number', ms, ('row', [('num', str(sgn * w)), ('frac', ('num', str(r)), ('num', str(res.q)))])))
+            if apx is not None and apx not in seen:
+                seen.add(apx)
+                forms.append(('decimal', apx, ('num', apx)))
+        if hw:
+            _evict_mods(('fefmt', 'febase'))
+        return {
+            'ok': True, 'expr': res, 'exact': exact_s, 'approx': apx,
+            'spec2d': sp2d, 'in_spec': in_spec, 'forms': forms,
+            'is_antideriv': is_anti, 'error': None,
+        }
+    finally:
+        _EVAL_DEPTH -= 1

@@ -586,6 +586,18 @@ def minify_python(src, rename_locals=True, external_names=None):
             if tstr == old_nm:
                 tstr = new_nm
 
+        if ttype == tokenize.STRING and prev_tok is not None and prev_tok[0] == tokenize.STRING:
+            try:
+                v1 = ast.literal_eval(prev_tok[1])
+                v2 = ast.literal_eval(tstr)
+                if isinstance(v1, str) and isinstance(v2, str):
+                    merged = repr(v1 + v2)
+                    cur_line_parts[-1] = merged
+                    prev_tok = (tokenize.STRING, merged)
+                    continue
+            except Exception:
+                pass
+
         cur_pair = (ttype, tstr)
         if _needs_space(prev_tok, cur_pair):
             cur_line_parts.append(" ")

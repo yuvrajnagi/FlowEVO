@@ -613,19 +613,34 @@ def _eval_scalar_complex(expr_text):
 class TestCircuitPythonAudit(unittest.TestCase):
     EXPECTED_CORE_MODULES = {
         "flowevo.py",
+        "fectrl.py",
+        "fehome.py",
         "feui.py",
+        "feplt.py",
         "fe2d.py",
         "feedit.py",
+        "feedp.py",
+        "fenum.py",
         "fecore.py",
+        "febase.py",
         "feparse.py",
+        "fefmt.py",
         "fecas.py",
+        "fesimp.py",
+        "fefac.py",
         "fealg.py",
+        "fediff.py",
         "fecalc.py",
+        "felim.py",
         "festep.py",
+        "festfac.py",
         "festalg.py",
         "festcal.py",
+        "festlim.py",
         "fegrph.py",
         "fegrx.py",
+        "fegrut.py",
+        "fepop.py",
         "feapps.py",
         "feappc.py",
         "feappp.py",
@@ -2120,13 +2135,14 @@ class TestPackager8xv(unittest.TestCase):
         allowed_siblings = {s.lower() for s in evo_py_stems}
 
         all_entries = list(manifest["core"]) + list(manifest["packs"])
-        self.assertEqual(len(manifest["core"]), 17, "Expected 17 core modules in manifest")
+        self.assertEqual(len(manifest["core"]), 32, "Expected 32 core modules in manifest")
         self.assertEqual(len(manifest["packs"]), 4, "Expected 4 optional packs in manifest")
         for entry in manifest["core"]:
+            cap = 10500 if entry["varname"] == "FLOWEVO" else 19000
             self.assertLessEqual(
                 entry["size_py"],
-                32768,
-                f"Core module {entry['varname']} ({entry['size_py']} B) exceeds 32 KB MicroPython compile budget!",
+                cap,
+                f"Core module {entry['varname']} ({entry['size_py']} B) exceeds {cap} B MicroPython compile budget!",
             )
 
         seen_varnames = set()
@@ -2333,6 +2349,111 @@ class TestPackager8xv(unittest.TestCase):
                 f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
             )
             self.assertIn("LOW_MEM_OVERLAY_OK", proc.stdout)
+
+    def test_micropython_124kb_heap_simulation_all_workflows(self):
+        """Simulate TI-84 Evo's ~124 KB MicroPython GC heap across all 10 Core workflows
+        using the actual minified dist/evo/py/*.py files, enforcing Home idle <= 62 KB
+        and peak <= 108 KB on every workflow."""
+        manifest_path = os.path.join(DIST_EVO_DIR, "manifest.json")
+        self.assertTrue(os.path.isfile(manifest_path), f"Missing {manifest_path}")
+        with open(manifest_path, "r", encoding="utf-8") as fh:
+            manifest = json.load(fh)
+
+        for entry in manifest["core"]:
+            cap = 10500 if entry["varname"] == "FLOWEVO" else 19000
+            self.assertLessEqual(entry["size_py"], cap)
+
+        sim_dir = os.path.join(REPO_ROOT, "sim")
+        with tempfile.TemporaryDirectory(prefix="flowevo_heap124_") as tmpdir:
+            for entry in manifest["core"]:
+                src_p = os.path.join(DIST_EVO_DIR, entry["py_file"])
+                with open(src_p, "rb") as fh:
+                    raw_py = fh.read()
+                with open(os.path.join(tmpdir, f"{entry['id']}.py"), "wb") as out:
+                    out.write(raw_py)
+
+            script = (
+                "import builtins, gc, json, sys\n"
+                f"sys.path.insert(0, {sim_dir!r})\n"
+                f"sys.path.insert(0, {tmpdir!r})\n"
+                f"m = json.load(open({manifest_path!r}, encoding='utf-8'))\n"
+                "sizes = {e['id']: e['size_py'] for e in m['core'] + m['packs']}\n"
+                "HEAP_TOTAL, BASE_USED = 126976, 16384\n"
+                "peak, peak_info = [0], ['']\n"
+                "def resident_now():\n"
+                "    return BASE_USED + sum(int(0.95 * sizes[k]) for k in list(sys.modules) if k in sizes)\n"
+                "def cur_mem_free():\n"
+                "    return max(0, HEAP_TOTAL - resident_now())\n"
+                "orig_import = builtins.__import__\n"
+                "def tracked_import(name, globals=None, locals=None, fromlist=(), level=0):\n"
+                "    top = name.split('.')[0]\n"
+                "    if top in sizes and top not in sys.modules:\n"
+                "        spike = resident_now() + int(2.2 * sizes[top])\n"
+                "        if spike > peak[0]:\n"
+                "            peak[0] = spike\n"
+                "            peak_info[0] = f'import {top}({sizes[top]}B) on {sorted(k for k in sys.modules if k in sizes)}'\n"
+                "    res = orig_import(name, globals, locals, fromlist, level)\n"
+                "    r = resident_now()\n"
+                "    if r > peak[0]:\n"
+                "        peak[0] = r\n"
+                "        peak_info[0] = f'resident {sorted(k for k in sys.modules if k in sizes)}'\n"
+                "    return res\n"
+                "gc.mem_free = cur_mem_free\n"
+                "builtins.__import__ = tracked_import\n"
+                "try:\n"
+                "    def check_wf(label, fn):\n"
+                "        peak[0], peak_info[0] = resident_now(), 'start'\n"
+                "        fn()\n"
+                "        end_r = resident_now()\n"
+                "        assert peak[0] <= 108000, f'{label} exceeded 108KB: {peak[0]}B ({peak_info[0]})'\n"
+                "        print(f'WF_OK {label}: peak={peak[0]}B end={end_r}B')\n"
+                "        return end_r\n"
+                "    import flowevo\n"
+                "    app = flowevo.FlowEvoApp()\n"
+                "    idle_r = check_wf('boot_home', lambda: app.render())\n"
+                "    assert idle_r <= 62000, f'Home idle exceeded 62KB: {idle_r}B'\n"
+                "    check_wf('f1_popover', lambda: (app.step_key('f1'), app.render(), app.step_key('clear'), app.render()))\n"
+                "    check_wf('scalar', lambda: (app.evaluate_input('2+2'), app.render()))\n"
+                "    assert app.history[-1]['ok'] and app.history[-1]['exact'].strip() == '4'\n"
+                "    check_wf('factor', lambda: (app.evaluate_input('factor(x^2-5*x+6)'), app.render()))\n"
+                "    assert app.history[-1]['ok'] and '2' in app.history[-1]['exact'] and '3' in app.history[-1]['exact']\n"
+                "    check_wf('integrate_ibp', lambda: (app.evaluate_input('integrate(x*sin(x), x)'), app.render()))\n"
+                "    assert app.history[-1]['ok'] and 'cos(x)' in app.history[-1]['exact']\n"
+                "    check_wf('limit_sinc', lambda: (app.evaluate_input('limit(sin(x)/x, x, 0)'), app.render()))\n"
+                "    assert app.history[-1]['ok'] and app.history[-1]['exact'].strip() == '1'\n"
+                "    check_wf('integrate_rat', lambda: (app.evaluate_input('integrate(1/(x^2-1), x)'), app.render()))\n"
+                "    assert app.history[-1]['ok'] and 'ln(' in app.history[-1]['exact']\n"
+                "    def run_steps(s):\n"
+                "        app.evaluate_input(s); app.step_key('enter'); app.render(); app.step_key('clear'); app.render()\n"
+                "    check_wf('steps_integrate', lambda: run_steps('integrate(x*sin(x), x)'))\n"
+                "    check_wf('steps_limit', lambda: run_steps('limit(sin(x)/x, x, 0)'))\n"
+                "    def run_graph():\n"
+                "        app.evaluate_input('graph(x^3-3*x)'); app.render(); app.step_key('right'); app.render(); app.step_key('clear'); app.render()\n"
+                "    check_wf('graph_trace', run_graph)\n"
+                "    def run_calc_app():\n"
+                "        app._open_appc_screen('AppsFormScreen', app, 0, prefill_f='x+2'); app.render()\n"
+                "        app.step_key('enter'); app.screen.eds[1].set_from_str('x^2'); app.render()\n"
+                "        app.step_key('enter'); app.step_key('enter'); app.step_key('enter'); app.render()\n"
+                "    check_wf('calc_apps_area', run_calc_app)\n"
+                "    assert app.history[-1]['ok'] and ('9/2' in app.history[-1]['exact'] or '4.5' in app.history[-1]['exact']), app.history[-1]\n"
+                "    print('HEAP_124KB_ALL_OK')\n"
+                "finally:\n"
+                "    builtins.__import__ = orig_import\n"
+                "    if hasattr(gc, 'mem_free'):\n"
+                "        del gc.mem_free\n"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-B", "-c", script],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"124KB heap simulation FAILED (rc={proc.returncode}):\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
+            )
+            self.assertIn("HEAP_124KB_ALL_OK", proc.stdout)
 
 
 if __name__ == "__main__":

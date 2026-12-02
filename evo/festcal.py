@@ -152,6 +152,12 @@ def _astr(nd, pr=0):
 
 
 def _simp(s, am='rad'):
+    t = s.strip()
+    if not t or not any(c in t for c in '+-*/^'):
+        return s
+    i = t.find('(')
+    if i > 0 and t.count('(') == 1 and t.endswith(')') and t[:i].lstrip('-').isalnum() and t[i + 1:-1].isalnum():
+        return s
     return _ceval('simplify(%s)' % s, am) or s
 
 
@@ -293,15 +299,6 @@ def _indef_steps(ex, v='x', am='rad'):
     s = _norm(ex).strip()
     sc = s.replace(' ', '')
     prob = 'integrate(%s, %s)' % (s, v)
-    ca = _ceval(prob, am)
-    if ca:
-        ca = ca.strip()
-        if ca.endswith('+ C'):
-            ca = ca[:-3].strip()
-        elif ca.endswith('+C'):
-            ca = ca[:-2].strip()
-        if 'integrate(' in ca or 'int(' in ca:
-            ca = None
 
     # 1) Integration by Parts (LIATE)
     ibp = (
@@ -326,11 +323,10 @@ def _indef_steps(ex, v='x', am='rad'):
         if scx == pt:
             if v != 'x':
                 u, dv, du, vv, vdu, ant = [_subv(z, 'x', v) for z in (u, dv, du, vv, vdu, ant)]
-            res = ca or ant
-            return res, [
+            return ant, [
                 _st('Integration by parts (LIATE)', 'u = %s, dv = %s => du = %s, v = %s' % (u, dv, du, vv), prob, 'u=%s, dv=%s, du=%s, v=%s' % (u, dv, du, vv)),
                 _st('Apply u*v - int(v*du)', 'Substitute into IBP formula', None, '(%s)*(%s) - integrate(%s, %s)' % (u, vv, vdu, v)),
-                _st('Evaluate remaining integral', 'Finish antiderivative', None, res + ' + C'),
+                _st('Evaluate remaining integral', 'Finish antiderivative', None, ant + ' + C'),
             ]
 
     # 2) Trig powers & Trig sub
@@ -341,8 +337,7 @@ def _indef_steps(ex, v='x', am='rad'):
     }
     if sc in trig_id:
         rl, ds, ant = trig_id[sc]
-        res = ca or ant
-        return res, [_st(rl, ds, prob, res + ' + C')]
+        return ant, [_st(rl, ds, prob, ant + ' + C')]
     if sc.startswith('sqrt(') and sc.endswith(')') and '%s^2' % v in sc:
         rad = sc[5:-1]
         rp = _ppoly(rad)
@@ -350,10 +345,10 @@ def _indef_steps(ex, v='x', am='rad'):
             c2, c1, c0 = rp.terms.get(((v, 2),), (0, 1)), rp.terms.get(((v, 1),), (0, 1)), rp.terms.get((), (0, 1))
             if c1[0] == 0 and c2 == (-1, 1) and c0[0] > 0:
                 as_ = _fnum(math.sqrt(c0[0] / c0[1]))
-                res = ca or '(%s/2)*sqrt(%s) + (%s/2)*arcsin(%s/%s)' % (v, rad, _qstr(c0), v, as_)
-                return res, [
+                ant = '(%s/2)*sqrt(%s) + (%s/2)*arcsin(%s/%s)' % (v, rad, _qstr(c0), v, as_)
+                return ant, [
                     _st('Trigonometric substitution', 'Let %s = %s*sin(t)' % (v, as_), prob, 'integrate(%s*cos(t)^2, t)' % _qstr(c0)),
-                    _st('Back-substitute', 'Use right triangle for t', None, res + ' + C'),
+                    _st('Back-substitute', 'Use right triangle for t', None, ant + ' + C'),
                 ]
 
     # 3) Partial Fractions
@@ -375,18 +370,53 @@ def _indef_steps(ex, v='x', am='rad'):
                     f2 = v if abs(r2) < 1e-9 else ('%s - %s' % (v, _fnum(r2)) if r2 > 0 else '%s + %s' % (v, _fnum(-r2)))
                     pf = '(%s)/(%s) + (%s)/(%s)' % (As, f1, Bs, f2)
                     ant = ('%s*ln(abs(%s)) + %s*ln(abs(%s))' % (As, f1, Bs, f2)).replace('+ -', '- ')
-                    res = ca or ant
-                    return res, [
+                    return ant, [
                         _st('Factor denominator', 'Split into linear factors', Dp.to_str(), '(%s)*(%s)' % (f1, f2)),
                         _st('Partial fraction decomposition', 'A=%s, B=%s via cover-up' % (As, Bs), s, pf),
-                        _st('Integrate each term', 'int(1/(x-r)) = ln|x-r|', 'integrate(%s, %s)' % (pf, v), res + ' + C'),
+                        _st('Integrate each term', 'int(1/(x-r)) = ln|x-r|', 'integrate(%s, %s)' % (pf, v), ant + ' + C'),
                     ]
             elif abs(fb) < 1e-9 and fa > 0 and fc > 0 and Np.is_const():
                 av = math.sqrt(fc / fa)
-                res = ca or '%s*arctan(%s/%s)' % (_fnum((Np.cval()[0] / Np.cval()[1]) / (fa * av)), v, _fnum(av))
-                return res, [_st('Arctangent formula', 'int(1/(a^2+x^2))=(1/a)*arctan(x/a)', prob, res + ' + C')]
+                ant = '%s*arctan(%s/%s)' % (_fnum((Np.cval()[0] / Np.cval()[1]) / (fa * av)), v, _fnum(av))
+                return ant, [_st('Arctangent formula', 'int(1/(a^2+x^2))=(1/a)*arctan(x/a)', prob, ant + ' + C')]
 
-    # 4) u-Substitution
+    # 4) Polynomial / Power rule (pure exact rational math, zero CAS load)
+    P = _ppoly(s)
+    if P is not None and (not P.vars() or P.vars() == [v]):
+        rts, subs = [], []
+        for m in P.ckeys():
+            q = P.terms[m]
+            pw = m[0][1] if m else 0
+            nq = _qd(q, (pw + 1, 1))
+            tm = _MPoly({((v, pw + 1),): nq}).to_str()
+            subs.append(_st('Constant rule' if pw == 0 else 'Power rule', 'int(%s^%d)' % (v, pw), 'integrate(%s, %s)' % (_MPoly({m: q}).to_str(), v), tm))
+            rts.append((nq, pw + 1))
+        ant = _MPoly({((v, pw),): nq for nq, pw in rts}).to_str()
+        st = (subs if len(rts) == 1 else [_st('Sum and power rules', 'Integrate term by term', prob, ant, subs)]) + [_st('Add + C', 'Constant of integration', None, ant + ' + C')]
+        return ant, st
+
+    # 5) Basic known integrals
+    bas = {
+        '1/' + v: ('ln(abs(%s))' % v, 'Integral of 1/x'), 'sin(' + v + ')': ('-cos(%s)' % v, 'Known integral'),
+        'cos(' + v + ')': ('sin(%s)' % v, 'Known integral'), 'sec(' + v + ')^2': ('tan(%s)' % v, 'Known integral'),
+        'e^' + v: ('e^' + v, 'Known integral'), 'exp(' + v + ')': ('e^' + v, 'Known integral'),
+        '1/(1+%s^2)' % v: ('arctan(%s)' % v, 'Arctangent formula'), '1/sqrt(1-%s^2)' % v: ('arcsin(%s)' % v, 'Arcsine formula'),
+    }
+    if sc in bas:
+        ant, rl = bas[sc]
+        return ant, [_st(rl, 'Apply standard antiderivative', prob, ant + ' + C')]
+
+    # 6) Lazy CAS antiderivative for u-Substitution & general fallback
+    ca = _ceval(prob, am)
+    if ca:
+        ca = ca.strip()
+        if ca.endswith('+ C'):
+            ca = ca[:-3].strip()
+        elif ca.endswith('+C'):
+            ca = ca[:-2].strip()
+        if 'integrate(' in ca or 'int(' in ca:
+            ca = None
+
     ast = _pcast(s)
     if ast is not None and ca is not None:
         cands = []
@@ -419,33 +449,6 @@ def _indef_steps(ex, v='x', am='rad'):
                     _st('u-Substitution', 'Let u = %s, du = (%s)*d%s' % (us, du, v), prob, 'u = %s, du = (%s)*d%s' % (us, du, v)),
                     _st('Integrate in u & back-substitute', 'Replace u with ' + us, None, ca + ' + C'),
                 ]
-
-    # 5) Polynomial / Power rule
-    P = _ppoly(s)
-    if P is not None and (not P.vars() or P.vars() == [v]):
-        rts, subs = [], []
-        for m in P.ckeys():
-            q = P.terms[m]
-            pw = m[0][1] if m else 0
-            nq = _qd(q, (pw + 1, 1))
-            tm = _MPoly({((v, pw + 1),): nq}).to_str()
-            subs.append(_st('Constant rule' if pw == 0 else 'Power rule', 'int(%s^%d)' % (v, pw), 'integrate(%s, %s)' % (_MPoly({m: q}).to_str(), v), tm))
-            rts.append((nq, pw + 1))
-        ant = _MPoly({((v, pw),): nq for nq, pw in rts}).to_str()
-        st = (subs if len(rts) == 1 else [_st('Sum and power rules', 'Integrate term by term', prob, ant, subs)]) + [_st('Add + C', 'Constant of integration', None, ant + ' + C')]
-        return ant, st
-
-    # 6) Basic known integrals
-    bas = {
-        '1/' + v: ('ln(abs(%s))' % v, 'Integral of 1/x'), 'sin(' + v + ')': ('-cos(%s)' % v, 'Known integral'),
-        'cos(' + v + ')': ('sin(%s)' % v, 'Known integral'), 'sec(' + v + ')^2': ('tan(%s)' % v, 'Known integral'),
-        'e^' + v: ('e^' + v, 'Known integral'), 'exp(' + v + ')': ('e^' + v, 'Known integral'),
-        '1/(1+%s^2)' % v: ('arctan(%s)' % v, 'Arctangent formula'), '1/sqrt(1-%s^2)' % v: ('arcsin(%s)' % v, 'Arcsine formula'),
-    }
-    if sc in bas:
-        ant, rl = bas[sc]
-        res = ca or ant
-        return res, [_st(rl, 'Apply standard antiderivative', prob, res + ' + C')]
     if ca is not None:
         return ca, [_st('Evaluate antiderivative', 'Standard integration rules', prob, ca + ' + C')]
     return None, []
@@ -461,12 +464,13 @@ def integral_steps(ex, v='x', lo=None, hi=None, am='rad'):
     if ant is None:
         return _no('Definite Integral', prob)
     ls, hs = str(lo).strip(), str(hi).strip()
-    cd = _ceval(prob, am)
     steps = [_st('Find antiderivative F(%s)' % v, 'Indefinite integral first', 'integrate(%s, %s)' % (ex, v), 'F(%s) = %s' % (v, ant), st)]
     if ls.lower() in ('-oo', 'oo', '-inf', 'inf') or hs.lower() in ('oo', '-oo', 'inf', '-inf'):
+        cd = _ceval(prob, am)
         steps.append(_st('Improper integral as limit', 'Replace infinite bound with t -> oo', prob, cd or 'limit'))
         return _ok('Improper Integral', prob, cd, steps, ['Improper FTC']) if cd else _no('Improper Integral', prob)
     steps.append(_st('Fundamental Theorem of Calculus', 'Evaluate F(%s) - F(%s)' % (hs, ls), prob, '(%s) - (%s)' % (_subv(ant, v, hs), _subv(ant, v, ls))))
+    cd = _ceval(prob, am)
     if cd and 'integrate(' not in cd and 'int(' not in cd:
         ans = cd
     else:
@@ -477,169 +481,17 @@ def integral_steps(ex, v='x', lo=None, hi=None, am='rad'):
 
 
 def limit_steps(ex, v='x', tgt='0', direc=None, am='rad'):
-    s, ts = _norm(ex).strip(), _norm(str(tgt)).strip()
-    prob = 'limit(%s, %s, %s)' % (s, v, ts) if not direc else 'limit(%s, %s, %s, %s)' % (s, v, ts, direc)
-    steps, cv = [], _ceval(prob, am)
+    import festlim
+    return festlim.limit_steps(ex, v, tgt, direc, am)
 
-    if ts.lower() in ('oo', '+oo', 'inf', '+inf', '-oo', '-inf'):
-        sg = -1.0 if ts.startswith('-') else 1.0
-        sp = _split(s, '/')
-        if len(sp) == 2:
-            Np, Dp = _ppoly(sp[0]), _ppoly(sp[1])
-            if Np is not None and Dp is not None and len(set(Np.vars()) | set(Dp.vars())) <= 1:
-                dn, dd = Np.tdeg(), Dp.tdeg()
-                steps.append(_st('Divide by highest power', 'Divide top & bottom by %s^%d' % (v, max(dn, dd)), prob, 'deg %d vs %d' % (dn, dd)))
-                if dn < dd:
-                    ans = '0'
-                elif dn == dd:
-                    ans = _qstr(_qd(Np.lc(), Dp.lc()))
-                else:
-                    lc = _qd(Np.lc(), Dp.lc())
-                    ans = 'oo' if ((1 if lc[0] > 0 else -1) * (1 if (sg > 0 or (dn - dd) % 2 == 0) else -1)) > 0 else '-oo'
-                steps.append(_st('Evaluate limit at infinity', 'Lower-order terms -> 0', None, ans))
-                return _ok('Limit at Infinity', prob, ans, steps, ['Leading Terms'])
-        if len(sp) == 2 and cv:
-            dn_s = _ceval('diff(%s, %s)' % (sp[0], v)) or _dnode(_pcast(sp[0]), v)[0]
-            dd_s = _ceval('diff(%s, %s)' % (sp[1], v)) or _dnode(_pcast(sp[1]), v)[0]
-            steps.append(_st("L'Hopital's rule", 'oo/oo: differentiate top & bottom', prob, 'limit((%s)/(%s), %s, %s)' % (dn_s, dd_s, v, ts)))
-            steps.append(_st('Evaluate limit', 'Simplify limit', None, cv))
-            return _ok('Limit at Infinity', prob, cv, steps, ["L'Hopital's Rule"])
-        return _ok('Limit at Infinity', prob, cv, [_st('Evaluate limit', 'Asymptotic behavior', prob, cv)], ['Asymptotics']) if cv else _no('Limit', prob)
-
-    av = _eval_num_str(ts, am=am)
-    if av is None:
-        return _no('Limit', prob)
-    dir_v = _eval_num_str(s, {v: av}, am)
-    if dir_v is not None:
-        l1, r1 = _eval_num_str(s, {v: av - 1e-6}, am), _eval_num_str(s, {v: av + 1e-6}, am)
-        if (l1 is None or abs(l1 - dir_v) < 1e-2 * (1 + abs(dir_v))) and (r1 is None or abs(r1 - dir_v) < 1e-2 * (1 + abs(dir_v))):
-            ans = cv if (cv and 'limit(' not in cv) else _fnum(dir_v)
-            return _ok('Limit', prob, ans, [_st('Direct substitution', 'Continuous at %s = %s' % (v, ts), prob, ans)], ['Direct Substitution'])
-
-    sp = _split(s, '/')
-    if len(sp) == 2:
-        ns, ds = _unpar(sp[0]), _unpar(sp[1])
-        nv, dv = _eval_num_str(ns, {v: av}, am), _eval_num_str(ds, {v: av}, am)
-        if nv is not None and dv is not None and abs(nv) < 1e-7 and abs(dv) < 1e-7:
-            Np, Dp = _ppoly(ns), _ppoly(ds)
-            if Np is not None and Dp is not None:
-                nf, df = factor_steps(ns), factor_steps(ds)
-                steps.append(_st('Check form', 'Direct substitution gives 0/0', prob, '0/0'))
-                steps.append(_st('Factor and cancel', 'Cancel common factor (%s - %s)' % (v, ts), s, '(%s)/(%s)' % (nf['answer_str'] or ns, df['answer_str'] or ds)))
-                vn = _eval_num_str(s, {v: av + 1e-6}, am)
-                ans = cv if (cv and 'limit(' not in cv) else _fnum(vn)
-                steps.append(_st('Direct substitution', 'Substitute %s = %s' % (v, ts), None, ans))
-                return _ok('Limit (Factor & Cancel)', prob, ans, steps, ['Factor and Cancel'])
-            if 'sqrt(' in ns and ('-' in ns or '+' in ns):
-                conj = ns.replace('-', '+') if '-' in ns else ns.replace('+', '-')
-                steps.append(_st('Check form', '0/0 indeterminate form', prob, '0/0'))
-                steps.append(_st('Multiply by conjugate', 'Multiply top & bottom by (%s)' % conj, s, '((%s)*(%s))/((%s)*(%s))' % (ns, conj, ds, conj)))
-                ans = cv if (cv and 'limit(' not in cv) else _fnum(_eval_num_str(s, {v: av + 1e-6}, am))
-                steps.append(_st('Cancel & substitute', 'Evaluate at %s = %s' % (v, ts), None, ans))
-                return _ok('Limit (Conjugate)', prob, ans, steps, ['Conjugate'])
-            steps.append(_st('Check form', '0/0 indeterminate form', prob, '0/0'))
-            cn, cd = ns, ds
-            for _ in range(3):
-                an, ad = _pcast(cn), _pcast(cd)
-                if an is None or ad is None:
-                    break
-                dn_s, _ = _dnode(an, v)
-                dd_s, _ = _dnode(ad, v)
-                steps.append(_st("L'Hopital's rule", 'Differentiate top & bottom', 'limit((%s)/(%s), %s, %s)' % (cn, cd, v, ts), 'limit((%s)/(%s), %s, %s)' % (dn_s, dd_s, v, ts)))
-                vn2, vd2 = _eval_num_str(dn_s, {v: av}, am), _eval_num_str(dd_s, {v: av}, am)
-                if vn2 is not None and vd2 is not None and abs(vd2) > 1e-8:
-                    ans = cv if (cv and 'limit(' not in cv) else _fnum(vn2 / vd2)
-                    steps.append(_st('Direct substitution', 'Substitute %s = %s' % (v, ts), None, ans))
-                    return _ok("Limit (L'Hopital's Rule)", prob, ans, steps, ["L'Hopital's Rule"])
-                cn, cd = dn_s, dd_s
-        if dv is not None and abs(dv) < 1e-7 and (nv is None or abs(nv) > 1e-6):
-            vl, vr = _eval_num_str(s, {v: av - 1e-5}, am), _eval_num_str(s, {v: av + 1e-5}, am)
-            ls, rs = ('oo' if (vl and vl > 0) else '-oo'), ('oo' if (vr and vr > 0) else '-oo')
-            if direc in ('-', -1, '-1'):
-                return _ok('One-Sided Limit', prob, ls, [_st('Left-hand limit', 'c/0 pole', prob, ls)], ['One-Sided Check'])
-            if direc in ('+', 1, '+1', '1'):
-                return _ok('One-Sided Limit', prob, rs, [_st('Right-hand limit', 'c/0 pole', prob, rs)], ['One-Sided Check'])
-            steps.append(_st('Check one-sided limits', 'Evaluate left & right at pole', prob, 'left=%s, right=%s' % (ls, rs)))
-            ans = ls if ls == rs else 'does not exist'
-            steps.append(_st('One-sided conclusion', 'Both sides agree' if ls == rs else 'Left != right limit', None, ans))
-            return _ok('Limit', prob, ans, steps, ['One-Sided Check'])
-
-    vl, vr = _eval_num_str(s, {v: av - 1e-5}, am), _eval_num_str(s, {v: av + 1e-5}, am)
-    if vl is not None and vr is not None:
-        if abs(vl - vr) > 1e-3 * (1 + abs(vl) + abs(vr)):
-            return _ok('Limit (DNE)', prob, 'does not exist', [_st('One-sided limits differ', 'left=%s, right=%s' % (_fnum(vl), _fnum(vr)), prob, 'does not exist')], ['One-Sided Check'])
-        ans = cv if (cv and 'limit(' not in cv) else _fnum(0.5 * (vl + vr))
-        return _ok('Limit', prob, ans, [_st('Evaluate limit', 'Approach %s = %s' % (v, ts), prob, ans)], ['Limit'])
-    return _no('Limit', prob)
-
-
-# =========================================================================
-# 6. BUILT-IN 2.4 FALLBACK FOR SUMS & TAYLOR (when fepksr is absent)
-# =========================================================================
 
 def _fb_sum(ts, v, lo, hi):
-    prob = 'sum(%s, %s, %s, %s)' % (ts, v, lo, hi)
-    st_i = int(round(float(lo)))
-    if hi.strip().lower() not in ('oo', 'inf', '+oo', 'infinity'):
-        tot = 0.0
-        for k in range(st_i, int(round(float(hi))) + 1):
-            vk = _eval_num_str(ts, {v: k})
-            if vk is None:
-                return _no('Sum', prob)
-            tot += vk
-        ans = _fnum(tot)
-        return _ok('Finite Sum', prob, ans, [_st('Direct summation', 'Add terms', prob, ans)], ['Direct Summation'])
-    rvs = []
-    for k in range(max(st_i, 1), max(st_i, 1) + 4):
-        a0, a1 = _eval_num_str(ts, {v: k}), _eval_num_str(ts, {v: k + 1})
-        if a0 is None or a1 is None or abs(a0) < 1e-12:
-            rvs = []
-            break
-        rvs.append(a1 / a0)
-    if len(rvs) == 4 and all(abs(r - rvs[0]) < 1e-7 for r in rvs[1:]):
-        r = rvs[0]
-        if abs(r) < 1.0:
-            ans = _fnum(_eval_num_str(ts, {v: st_i}) / (1.0 - r))
-            return _ok('Geometric Series', prob, ans, [_st('Common ratio', 'r = ' + _fnum(r), prob, 'r = ' + _fnum(r)), _st('Geometric sum', '|r| < 1 => a_0/(1-r)', None, ans)], ['Geometric Series'])
-        return _ok('Geometric Series', prob, 'diverges', [_st('Common ratio', '|r| >= 1 => diverges', prob, 'diverges')], ['Geometric Series'])
-    sc = ts.replace(' ', '')
-    if sc in ('1/(%s*(%s+1))' % (v, v), '1/(%s^2+%s)' % (v, v)):
-        ans = _fnum(1.0 / st_i)
-        return _ok('Telescoping Series', prob, ans, [_st('Partial fractions', '1/%s - 1/(%s+1)' % (v, v), ts, '1/%s - 1/(%s+1)' % (v, v)), _st('Telescoping sum', 'Middle terms cancel', None, ans)], ['Telescoping'])
-    if sc == '1/%s^2' % v and st_i == 1:
-        return _ok('p-Series', prob, 'pi^2/6', [_st('p-Series Test', 'p = 2 > 1 converges', prob, 'p = 2 > 1'), _st('Basel sum', 'Exact Euler value', prob, 'pi^2/6')], ['p-Series'])
-    vb = _eval_num_str(ts, {v: 500})
-    if vb is not None and abs(vb) > 1e-3:
-        return _ok('Test for Divergence', prob, 'diverges', [_st('Test for Divergence', 'Terms do not go to 0', 'lim(%s, %s, oo)' % (ts, v), 'diverges')], ['Divergence Test'])
-    return _no('Series', prob)
+    import festlim
+    return festlim._fb_sum(ts, v, lo, hi)
 
 
 def _fb_taylor(ex, v='x', ctr='0', ord_s='4', am='rad'):
-    a = _eval_num_str(ctr, am=am)
-    if a is None:
-        return _no('Taylor Polynomial', ex)
-    no = max(1, min(6, int(float(ord_s))))
-    prob = 'taylor(%s, %s, %s, %d)' % (ex, v, ctr, no)
-    cur, st, terms, fact = ex, [], [], 1
-    dx = v if abs(a) < 1e-11 else '(%s - %s)' % (v, ctr)
-    for k in range(no + 1):
-        if k > 0:
-            fact *= k
-            ast = _pcast(cur)
-            if ast is None:
-                return _no('Taylor Polynomial', prob)
-            cur, _ = _dnode(ast, v)
-            st.append(_st('Derivative #%d' % k, 'Differentiate wrt ' + v, None, 'f^(%d)(%s) = %s' % (k, v, cur)))
-        vk = _eval_num_str(cur, {v: a}, am)
-        if vk is None:
-            return _no('Taylor Polynomial', prob)
-        ck = vk / fact
-        if abs(ck) > 1e-10:
-            neg, ac = ck < 0, _fnum(abs(ck))
-            tm = ac if k == 0 else (dx if (k == 1 and ac == '1') else ('%s*%s' % (ac, dx) if k == 1 else ('%s^%d' % (dx, k) if ac == '1' else '%s*%s^%d' % (ac, dx, k))))
-            terms.append((('-' + tm) if neg else tm) if not terms else ((' - ' + tm) if neg else (' + ' + tm)))
-    ans = (''.join(terms) if terms else '0') + ' + O(%s^%d)' % (dx, no + 1)
-    st.append(_st('Taylor polynomial', 'Assemble f^(k)(a)/k!*(%s)^k' % dx, None, ans))
-    return _ok('Taylor Polynomial', prob, ans, st, ['Taylor Formula'])
+    import festlim
+    return festlim._fb_taylor(ex, v, ctr, ord_s, am)
 
 

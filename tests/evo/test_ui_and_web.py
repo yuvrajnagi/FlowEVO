@@ -864,9 +864,9 @@ class TestWebUSBInstallerAndDocs(unittest.TestCase):
         with open(s_emb, "rb") as f1, open(d_emb, "rb") as f2:
             self.assertEqual(f1.read(), f2.read(), "embedded_bundle.js differs between site_evo/files and dist/evo")
 
-        # Verify all 12 core + pack .8xpy2 and minified .py files
+        # Verify all 36 core + pack .8xpy2 and minified .py files
         entries = list(site_m.get("core", [])) + list(site_m.get("packs", []))
-        self.assertEqual(len(entries), 21, f"Expected 21 modules in manifest, got {len(entries)}")
+        self.assertEqual(len(entries), 36, f"Expected 36 modules in manifest, got {len(entries)}")
         for entry in entries:
             varname = entry["varname"]
             # Check .8xpy2
@@ -1103,10 +1103,10 @@ vm.runInContext(instSrc, ctx, {{ filename: 'installer_evo.js' }});
   const kparsed = usb.parseKermitPacket(kp, sess.checkType);
   if (!kparsed || kparsed.type !== 'D' || kparsed.seq !== 3) throw new Error('Kermit packet build/parse mismatch');
 
-  // 2. Parse ALL 12 real site_evo/files/8xpy2/*.8xpy2 containers and match minified py/*.py
+  // 2. Parse ALL 36 real site_evo/files/8xpy2/*.8xpy2 containers and match minified py/*.py
   const manifest = ctx.FLOWEVO_BUNDLE_DATA.manifest;
   const mods = [...manifest.core, ...manifest.packs];
-  if (mods.length !== 21) throw new Error('Expected 21 modules in FLOWEVO_BUNDLE_DATA.manifest');
+  if (mods.length !== 36) throw new Error('Expected 36 modules in FLOWEVO_BUNDLE_DATA.manifest');
   for (const mod of mods) {{
     const evoBytes = fs.readFileSync(path.join(siteDir, 'files', mod.file));
     const pyBytes = fs.readFileSync(path.join(siteDir, 'files', mod.py_file));
@@ -1134,11 +1134,11 @@ vm.runInContext(instSrc, ctx, {{ filename: 'installer_evo.js' }});
     if (btn.getAttribute('aria-pressed') !== 'true') throw new Error('Pack toggle on failed: ' + btn.dataset.pack);
   }}
   elementsById.get('pk-core-only').click();
-  if (!elementsById.get('selected-summary').textContent.includes('17')) {{
+  if (!elementsById.get('selected-summary').textContent.includes('32')) {{
     throw new Error('Core only failed: ' + elementsById.get('selected-summary').textContent);
   }}
   elementsById.get('pk-select-all').click();
-  if (!elementsById.get('selected-summary').textContent.includes('21')) {{
+  if (!elementsById.get('selected-summary').textContent.includes('36')) {{
     throw new Error('Select all failed: ' + elementsById.get('selected-summary').textContent);
   }}
 
@@ -1188,7 +1188,7 @@ vm.runInContext(instSrc, ctx, {{ filename: 'installer_evo.js' }});
             # Verify BOTH offline browser-built ZIPs with Python's zipfile + ast.parse
             with zipfile.ZipFile(py_zip_out, "r") as zf:
                 names = zf.namelist()
-                self.assertEqual(len(names), 21, f"Expected 21 .py files in clicked ZIP, got {names}")
+                self.assertEqual(len(names), 36, f"Expected 36 .py files in clicked ZIP, got {names}")
                 for nm in names:
                     self.assertTrue(nm.endswith(".py"))
                     src = zf.read(nm).decode("utf-8")
@@ -1197,7 +1197,7 @@ vm.runInContext(instSrc, ctx, {{ filename: 'installer_evo.js' }});
 
             with zipfile.ZipFile(evo_zip_out, "r") as zf:
                 names = zf.namelist()
-                self.assertEqual(len(names), 21, f"Expected 21 .8xpy2 files in clicked ZIP, got {names}")
+                self.assertEqual(len(names), 36, f"Expected 36 .8xpy2 files in clicked ZIP, got {names}")
                 for nm in names:
                     self.assertTrue(nm.endswith(".8xpy2"))
                     raw = zf.read(nm)
@@ -1265,7 +1265,7 @@ vm.runInContext(instSrc, ctx, {{ filename: 'installer_evo.js' }});
                     dom = proc.stdout
                     # Live JS must have executed and populated sizes & button states!
                     self.assertIn("KB</span>", dom, f"{label}: JS did not render module sizes into #core-list")
-                    self.assertIn("21 modules selected", dom, f"{label}: JS did not update #selected-summary")
+                    self.assertIn("36 modules selected", dom, f"{label}: JS did not update #selected-summary")
                     self.assertNotIn('id="archive-used-label">&mdash;<', dom, f"{label}: archive label not populated")
                     # #btn-connect MUST remain enabled even on file://
                     m_btn = re.search(r"""<button\b[^>]*\bid="btn-connect"[^>]*>""", dom)

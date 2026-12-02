@@ -6,175 +6,13 @@ import sys
 
 _backend = 'none'
 _td = None
-try:
-    import ti_draw as _td
-    _backend = 'ti_draw'
-except ImportError:
-    _td = None
-
-try:
-    import ti_system as _ts
-except ImportError:
-    _ts = None
+_ts = None
 
 SCREEN_W = 320
 SCREEN_H = 240
 HEADER_H = 16
 SOFTKEY_Y = 222
 SOFTKEY_H = 18
-
-
-class _PlotlibBackend:
-    """Adapter mapping ti_draw primitives onto built-in TI-84 Evo ti_plotlib."""
-
-    def __init__(self, tp):
-        self.tp = tp
-        self._col = None
-        self._init_window()
-
-    def _init_window(self):
-        tp = self.tp
-        try:
-            tp.window(0, SCREEN_W - 1, 0, SCREEN_H - 1)
-        except Exception:
-            pass
-        try:
-            tp.axes('off')
-        except Exception:
-            pass
-        try:
-            tp.pen('thin', 'solid')
-        except Exception:
-            pass
-
-    def use_buffer(self):
-        self._init_window()
-
-    def set_color(self, r, g, b):
-        c = (int(r), int(g), int(b))
-        if c != self._col:
-            self.tp.color(c[0], c[1], c[2])
-            self._col = c
-
-    def clear_bg(self, rgb):
-        self._col = None
-        try:
-            self.tp.cls()
-        except Exception:
-            pass
-        self._init_window()
-        c = (int(rgb[0]), int(rgb[1]), int(rgb[2]))
-        if c != (255, 255, 255):
-            self.set_color(c[0], c[1], c[2])
-            self.fill_rect(0, 0, SCREEN_W, SCREEN_H)
-
-    def draw_line(self, x1, y1, x2, y2):
-        self.tp.line(int(x1), 239 - int(y1), int(x2), 239 - int(y2), '')
-
-    def fill_rect(self, x, y, w, h):
-        x0 = int(x)
-        y0 = int(y)
-        w = int(w)
-        h = int(h)
-        if w <= 0 or h <= 0:
-            return
-        x1 = x0 + w - 1
-        y1 = y0 + h - 1
-        ln = self.tp.line
-        if h == 1:
-            ln(x0, 239 - y0, x1, 239 - y0, '')
-        elif w == 1:
-            ln(x0, 239 - y0, x0, 239 - y1, '')
-        elif h <= w:
-            for ry in range(y0, y0 + h):
-                yp = 239 - ry
-                ln(x0, yp, x1, yp, '')
-        else:
-            ya = 239 - y0
-            yb = 239 - y1
-            for cx in range(x0, x0 + w):
-                ln(cx, ya, cx, yb, '')
-
-    def draw_rect(self, x, y, w, h):
-        x0 = int(x)
-        y0 = int(y)
-        w = int(w)
-        h = int(h)
-        if w <= 0 or h <= 0:
-            return
-        x1 = x0 + w - 1
-        y1 = y0 + h - 1
-        ya = 239 - y0
-        yb = 239 - y1
-        ln = self.tp.line
-        ln(x0, ya, x1, ya, '')
-        if h > 1:
-            ln(x0, yb, x1, yb, '')
-        if h > 2:
-            ln(x0, ya - 1, x0, yb + 1, '')
-            if w > 1:
-                ln(x1, ya - 1, x1, yb + 1, '')
-
-    def fill_circle(self, cx, cy, r):
-        cx = int(cx)
-        cy = int(cy)
-        r = int(r)
-        if r <= 0:
-            self.draw_line(cx, cy, cx, cy)
-            return
-        rr = r * r
-        ln = self.tp.line
-        for dy in range(-r, r + 1):
-            dx = int(math.sqrt(max(0, rr - dy * dy)))
-            yp = 239 - (cy + dy)
-            ln(cx - dx, yp, cx + dx, yp, '')
-
-    def draw_circle(self, cx, cy, r):
-        cx = int(cx)
-        cy = int(cy)
-        r = int(r)
-        if r <= 0:
-            self.draw_line(cx, cy, cx, cy)
-            return
-        segs = 12 if r <= 5 else 24
-        step = (2.0 * math.pi) / segs
-        px = cx + r
-        py = cy
-        ln = self.tp.line
-        for i in range(1, segs + 1):
-            ang = i * step
-            nx = int(cx + r * math.cos(ang) + 0.5)
-            ny = int(cy + r * math.sin(ang) + 0.5)
-            ln(px, 239 - py, nx, 239 - ny, '')
-            px, py = nx, ny
-
-    def draw_text(self, x, y, text):
-        row = int(y) // 17 + 1
-        if row < 1:
-            row = 1
-        elif row > 14:
-            row = 14
-        al = 'left' if x < 106 else ('center' if x < 214 else 'right')
-        try:
-            self.tp.text_at(row, str(text), al)
-        except Exception:
-            pass
-
-    def paint_buffer(self):
-        try:
-            self.tp.show_plot()
-        except Exception:
-            pass
-
-
-if _td is None:
-    try:
-        import ti_plotlib as _tp
-        _td = _PlotlibBackend(_tp)
-        _backend = 'ti_plotlib'
-    except ImportError:
-        _td = None
-        _backend = 'none'
 
 # ---------------------------------------------------------------------------
 # Exact FlowCE 9 Color Themes (extracted from src/ui_gfx.c / src/ui_gfx.h)
@@ -297,7 +135,8 @@ def _ensure_td():
         except ImportError:
             try:
                 import ti_plotlib as tp
-                _td = _PlotlibBackend(tp)
+                import feplt
+                _td = feplt.PlotlibBackend(tp)
                 _backend = 'ti_plotlib'
             except ImportError:
                 _backend = 'none'
@@ -351,7 +190,7 @@ def clear(rgb):
     if td is None:
         return
     _last_rgb = None
-    if isinstance(td, _PlotlibBackend):
+    if hasattr(td, 'clear_bg'):
         td.clear_bg(rgb)
         return
     _set_col(td, rgb)
@@ -361,28 +200,16 @@ def fill_rect(x, y, w, h, rgb):
     td = _ensure_td()
     if td is None:
         return
-    x0 = int(x)
-    y0 = int(y)
-    x1 = x0 + int(w)
-    y1 = y0 + int(h)
-    if x0 < _clip_x0:
-        x0 = _clip_x0
-    if y0 < _clip_y0:
-        y0 = _clip_y0
-    if x1 > _clip_x1:
-        x1 = _clip_x1
-    if y1 > _clip_y1:
-        y1 = _clip_y1
+    x0, y0 = int(x), int(y)
+    x1, y1 = min(_clip_x1, x0 + int(w)), min(_clip_y1, y0 + int(h))
+    x0, y0 = max(_clip_x0, x0), max(_clip_y0, y0)
     if x1 <= x0 or y1 <= y0:
         return
     _set_col(td, rgb)
     td.fill_rect(x0, y0, x1 - x0, y1 - y0)
 
 def draw_rect(x, y, w, h, rgb):
-    x = int(x)
-    y = int(y)
-    w = int(w)
-    h = int(h)
+    x, y, w, h = int(x), int(y), int(w), int(h)
     if w <= 0 or h <= 0:
         return
     fill_rect(x, y, w, 1, rgb)
@@ -394,74 +221,43 @@ def draw_rect(x, y, w, h, rgb):
             fill_rect(x + w - 1, y + 1, 1, h - 2, rgb)
 
 def fill_rrect(x, y, w, h, r, rgb):
-    x = int(x)
-    y = int(y)
-    w = int(w)
-    h = int(h)
-    r = int(r)
+    x, y, w, h, r = int(x), int(y), int(w), int(h), int(r)
     if w <= 0 or h <= 0:
         return
     if r <= 0:
         fill_rect(x, y, w, h, rgb)
         return
-    if r * 2 > w:
-        r = w // 2
-    if r * 2 > h:
-        r = h // 2
-    # Middle solid band
+    r = min(r, w // 2, h // 2)
     if h > 2 * r:
         fill_rect(x, y + r, w, h - 2 * r, rgb)
-    # Rounded top & bottom corner bands
     rr = r * r
     for j in range(r):
         dy = r - j - 0.5
-        dx = int(math.sqrt(max(0.0, rr - dy * dy)) + 0.5)
-        ins = r - dx
-        if ins < 0:
-            ins = 0
+        ins = max(0, r - int(math.sqrt(max(0.0, rr - dy * dy)) + 0.5))
         rw = w - 2 * ins
         if rw > 0:
             fill_rect(x + ins, y + j, rw, 1, rgb)
             fill_rect(x + ins, y + h - 1 - j, rw, 1, rgb)
 
 def draw_rrect(x, y, w, h, r, rgb):
-    x = int(x)
-    y = int(y)
-    w = int(w)
-    h = int(h)
-    r = int(r)
+    x, y, w, h, r = int(x), int(y), int(w), int(h), int(r)
     if w <= 0 or h <= 0:
         return
     if r <= 0:
         draw_rect(x, y, w, h, rgb)
         return
-    if r * 2 > w:
-        r = w // 2
-    if r * 2 > h:
-        r = h // 2
-    # Straight edges
+    r = min(r, w // 2, h // 2)
     if w > 2 * r:
         fill_rect(x + r, y, w - 2 * r, 1, rgb)
         fill_rect(x + r, y + h - 1, w - 2 * r, 1, rgb)
     if h > 2 * r:
         fill_rect(x, y + r, 1, h - 2 * r, rgb)
         fill_rect(x + w - 1, y + r, 1, h - 2 * r, rgb)
-    # Continuous 1px corner arcs matching fill_rrect perimeter
     rr = r * r
-    ins_list = []
-    for j in range(r):
-        dy = r - j - 0.5
-        dx = int(math.sqrt(max(0.0, rr - dy * dy)) + 0.5)
-        ins = r - dx
-        if ins < 0:
-            ins = 0
-        ins_list.append(ins)
+    ins_list = [max(0, r - int(math.sqrt(max(0.0, rr - (r - j - 0.5) ** 2)) + 0.5)) for j in range(r)]
     for j in range(r):
         ins = ins_list[j]
-        nxt = ins_list[j - 1] if j > 0 else r
-        span = nxt - ins
-        if span < 1:
-            span = 1
+        span = max(1, (ins_list[j - 1] if j > 0 else r) - ins)
         fill_rect(x + ins, y + j, span, 1, rgb)
         fill_rect(x + w - ins - span, y + j, span, 1, rgb)
         fill_rect(x + ins, y + h - 1 - j, span, 1, rgb)
@@ -764,144 +560,98 @@ def _draw_integral_sign(x, y_top, sw, h, rgb):
 
 
 def draw_icon(name, x, y, rgb):
-    """Draw a miniature FlowCE icon centered roughly in a 10x10 box at top-left (x, y)."""
-    x = int(x)
-    y = int(y)
+    x, y = int(x), int(y)
     if name == 'x2':
         draw_text(x, y + 2, 'x', rgb, 'sm', italic=True)
         draw_text(x + 5, y - 1, '\u00b2', rgb, 'sm')
     elif name == 'int':
         _draw_integral_sign(x + 1, y - 1, 7, 12, rgb)
     elif name == 'wave':
-        pts = ((0, 5), (1, 3), (2, 2), (3, 2), (4, 3), (5, 5),
-               (6, 7), (7, 8), (8, 8), (9, 7), (10, 5))
-        for i in range(len(pts) - 1):
-            draw_line(x + pts[i][0], y + pts[i][1],
-                      x + pts[i + 1][0], y + pts[i + 1][1], rgb)
+        ys = (5, 3, 2, 2, 3, 5, 7, 8, 8, 7, 5)
+        for i in range(10):
+            draw_line(x + i, y + ys[i], x + i + 1, y + ys[i + 1], rgb)
     elif name == 'pi':
         draw_text(x + 1, y + 1, '\u03c0', rgb, 'sm', bold=True)
     elif name == 'forms':
-        draw_line(x, y + 3, x + 8, y + 3, rgb)
-        draw_line(x + 6, y + 1, x + 8, y + 3, rgb)
-        draw_line(x + 6, y + 5, x + 8, y + 3, rgb)
-        draw_line(x + 1, y + 7, x + 9, y + 7, rgb)
-        draw_line(x + 1, y + 7, x + 3, y + 5, rgb)
-        draw_line(x + 1, y + 7, x + 3, y + 9, rgb)
+        for a, b, c, d in ((0, 3, 8, 3), (6, 1, 8, 3), (6, 5, 8, 3), (1, 7, 9, 7), (1, 7, 3, 5), (1, 7, 3, 9)):
+            draw_line(x + a, y + b, x + c, y + d, rgb)
     elif name == 'more':
-        fill_rect(x, y + 4, 2, 2, rgb)
-        fill_rect(x + 4, y + 4, 2, 2, rgb)
-        fill_rect(x + 8, y + 4, 2, 2, rgb)
+        for dx in (0, 4, 8):
+            fill_rect(x + dx, y + 4, 2, 2, rgb)
     elif name == 'search':
         draw_circle(x + 4, y + 4, 3, rgb, fill=False)
         draw_line(x + 6, y + 6, x + 9, y + 9, rgb)
 
 def draw_chip(x, y, label, key_hint, theme, active=False):
-    """Draw FlowCE pill chip (e.g. 'exact F4' or 'steps enter'). Returns chip width."""
-    theme = get_theme(theme)
+    th = get_theme(theme)
     w1 = text_width(label, 'sm', bold=True)
     w2 = text_width(key_hint, 'sm', bold=True) if key_hint else 0
-    pad = 6
     gap = 5 if key_hint else 0
-    tw = pad + w1 + gap + w2 + pad
-    bg = theme['accent'] if active else theme['accent_bg']
-    fg1 = theme['sel_fg'] if active else theme['accent']
-    fg2 = theme['accent_bg'] if active else theme['muted']
+    tw = 12 + w1 + gap + w2
     if x >= 0:
-        fill_rrect(x, y, tw, 13, 6, bg)
-        draw_text(x + pad, y + 3, label, fg1, 'sm', bold=True)
+        fill_rrect(x, y, tw, 13, 6, th['accent'] if active else th['accent_bg'])
+        draw_text(x + 6, y + 3, label, th['sel_fg'] if active else th['accent'], 'sm', bold=True)
         if key_hint:
-            draw_text(x + pad + w1 + gap, y + 3, key_hint, fg2, 'sm', bold=True)
+            draw_text(x + 6 + w1 + gap, y + 3, key_hint, th['accent_bg'] if active else th['muted'], 'sm', bold=True)
     return tw
 
 def draw_badge(x, y, text, bg_rgb, fg_rgb, size='sm', bold=True):
-    w = text_width(text, size, bold=bold) + 10
-    h = line_height(size) + 2
+    w, h = text_width(text, size, bold=bold) + 10, line_height(size) + 2
     fill_rrect(x, y, w, h, h // 2, bg_rgb)
     draw_text(x + 5, y + 2, text, fg_rgb, size, bold=bold)
     return w
 
 def draw_chrome_header(title, right_text, theme):
-    """Strict FlowCE 16px slim top header bar."""
-    theme = get_theme(theme)
-    hbg = theme.get('head_bg', theme['bg'])
-    hfg = theme.get('head_fg', theme['accent'])
-    hmut = theme.get('head_muted', theme['muted'])
-    fill_rect(0, 0, SCREEN_W, HEADER_H, hbg)
-    # Battery icon on far right (FlowCE style: x=298..314, y=4..11)
+    th = get_theme(theme)
+    hmut = th.get('head_muted', th['muted'])
+    fill_rect(0, 0, SCREEN_W, HEADER_H, th.get('head_bg', th['bg']))
     bx = SCREEN_W - 22
     draw_rrect(bx, 4, 15, 8, 2, hmut)
     fill_rect(bx + 15, 6, 2, 4, hmut)
     fill_rect(bx + 2, 6, 11, 4, hmut)
-    # Left status title
     if title:
         draw_text(8, 4, str(title), hmut, 'sm', bold=True, max_w=175)
-    # Right brand / modifier text
     if right_text:
         rt = str(right_text)
         if rt in ('2nd', 'ALPHA', 'alpha', 'A-LOCK'):
-            c = theme.get('blue', theme['accent']) if rt == '2nd' else theme['ok']
             bw = text_width(rt, 'sm', bold=True) + 8
-            fill_rrect(bx - 6 - bw, 2, bw, 12, 4, c)
-            draw_text(bx - 6 - bw + 4, 4, rt, theme['sel_fg'], 'sm', bold=True)
+            fill_rrect(bx - 6 - bw, 2, bw, 12, 4, th.get('blue', th['accent']) if rt == '2nd' else th['ok'])
+            draw_text(bx - 2 - bw, 4, rt, th['sel_fg'], 'sm', bold=True)
         elif rt.startswith('FlowEvo'):
             rest = rt[7:]
-            w_f = text_width('Flow', 'sm', bold=True)
-            w_e = text_width('Evo', 'sm', bold=True)
-            w_r = (text_width(rest, 'sm') + 2) if rest else 0
-            rx = bx - 6 - (w_f + 1 + w_e + w_r)
+            wf, we = text_width('Flow', 'sm', bold=True), text_width('Evo', 'sm', bold=True)
+            wr = (text_width(rest, 'sm') + 2) if rest else 0
+            rx = bx - 7 - wf - we - wr
             draw_text(rx, 4, 'Flow', hmut, 'sm', bold=True)
-            draw_text(rx + w_f + 1, 4, 'Evo', hfg, 'sm', bold=True)
+            draw_text(rx + wf + 1, 4, 'Evo', th.get('head_fg', th['accent']), 'sm', bold=True)
             if rest:
-                draw_text(rx + w_f + 1 + w_e + 2, 4, rest, hmut, 'sm')
+                draw_text(rx + wf + 3 + we, 4, rest, hmut, 'sm')
         else:
             draw_text(bx - 6, 4, rt, hmut, 'sm', bold=True, align='right', max_w=115)
 
-def _tab_icon_for(label):
-    low = label.strip().lower()
-    if low in ('alg', 'algebra'):
-        return 'x2'
-    if low in ('calc', 'calculus'):
-        return 'int'
-    if low in ('trig',):
-        return 'wave'
-    if low in ('sym', 'symbols'):
-        return 'pi'
-    if low in ('forms', 'form'):
-        return 'forms'
-    if low in ('more',):
-        return 'more'
-    return None
+_TAB_IC = {'alg':'x2','algebra':'x2','calc':'int','calculus':'int','trig':'wave','sym':'pi','symbols':'pi','forms':'forms','form':'forms','more':'more'}
 
 def draw_softkeys(labels, active_idx, theme):
-    """Strict FlowCE 5-tab F1-F5 bottom bar at y=222..240."""
-    theme = get_theme(theme)
-    y0 = SOFTKEY_Y
-    h = SOFTKEY_H
-    fill_rect(0, y0, SCREEN_W, h, theme['bar_bg'])
-    fill_rect(0, y0, SCREEN_W, 1, theme.get('bar_line', theme['border']))
-    tab_w = SCREEN_W // 5
+    th = get_theme(theme)
+    y0, h, tw = SOFTKEY_Y, SOFTKEY_H, SCREEN_W // 5
+    fill_rect(0, y0, SCREEN_W, h, th['bar_bg'])
+    fill_rect(0, y0, SCREEN_W, 1, th.get('bar_line', th['border']))
     for i in range(5):
         lbl = str(labels[i]) if i < len(labels) and labels[i] is not None else ''
-        tx = i * tab_w
-        is_act = (active_idx == i)
-        if is_act:
-            fill_rrect(tx + 2, y0 + 1, tab_w - 4, h - 2, 4, theme['accent_bg'])
-            fill_rect(tx + 6, y0, tab_w - 12, 2, theme['accent'])
+        tx, act = i * tw, (active_idx == i)
+        if act:
+            fill_rrect(tx + 2, y0 + 1, tw - 4, h - 2, 4, th['accent_bg'])
+            fill_rect(tx + 6, y0, tw - 12, 2, th['accent'])
         if not lbl:
             continue
-        ic = _tab_icon_for(lbl)
-        txt_col = theme['accent'] if is_act else theme['bar_fg']
-        lw = text_width(lbl, 'sm', bold=is_act)
-        if ic is not None and lw + 13 <= tab_w - 4:
-            ic_w = 10
-            gap = 2
-            tot = ic_w + gap + lw
-            sx = tx + (tab_w - tot) // 2
-            draw_icon(ic, sx, y0 + 4, theme['accent'])
-            draw_text(sx + ic_w + gap, y0 + 6, lbl, txt_col, 'sm', bold=is_act)
+        ic = _TAB_IC.get(lbl.strip().lower())
+        tc, lw = th['accent'] if act else th['bar_fg'], text_width(lbl, 'sm', bold=act)
+        if ic is not None and lw + 13 <= tw - 4:
+            sx = tx + (tw - 12 - lw) // 2
+            draw_icon(ic, sx, y0 + 4, th['accent'])
+            draw_text(sx + 12, y0 + 6, lbl, tc, 'sm', bold=act)
         else:
-            draw_text(tx + tab_w // 2, y0 + 6, lbl, txt_col, 'sm',
-                      bold=is_act, align='center', max_w=tab_w - 6)
+            draw_text(tx + tw // 2, y0 + 6, lbl, tc, 'sm', bold=act, align='center', max_w=tw - 6)
 
 def draw_scrollbar(x, y, h, pos, visible, total, theme):
     if total <= visible or total <= 0:
@@ -914,123 +664,45 @@ def draw_scrollbar(x, y, h, pos, visible, total, theme):
     fill_rect(x, ty, 2, th, theme['accent'])
 
 def draw_popup_menu(x, y, items, sel_idx, theme, title=None):
-    """Draw a FlowCE-styled rounded popup menu card. Returns (px, py, pw, ph)."""
-    theme = get_theme(theme)
-    if not items:
-        return (x, y, 0, 0)
-    parsed = []
-    for it in items:
-        if isinstance(it, dict):
-            parsed.append((str(it.get('label', '')), str(it.get('hint', '')), it.get('spec2d')))
-        elif isinstance(it, (tuple, list)):
-            lbl = str(it[0]) if len(it) > 0 else ''
-            hnt = str(it[1]) if len(it) > 1 and it[1] is not None else ''
-            sp = it[2] if len(it) > 2 else None
-            parsed.append((lbl, hnt, sp))
-        else:
-            parsed.append((str(it), '', None))
+    import fepop
+    return fepop._draw_popup_menu(x, y, items, sel_idx, theme, title)
 
-    row_h = 19
-    hdr_h = 18 if title else 0
-    pad_x = 8
-    pad_y = 5
-    max_row_w = text_width(str(title), 'sm', bold=True) + 20 if title else 100
-    for lbl, hnt, _ in parsed:
-        rw = text_width(lbl, 'md') + (text_width(hnt, 'sm') + 14 if hnt else 0) + 24
-        if rw > max_row_w:
-            max_row_w = rw
-    pw = min(SCREEN_W - 16, max(124, max_row_w))
-    max_h = SOFTKEY_Y - HEADER_H - 8
-    max_vis = max(1, (max_h - hdr_h - 2 * pad_y) // row_h)
-    vis = min(len(parsed), max_vis)
-    ph = hdr_h + vis * row_h + 2 * pad_y
+def _fmt_short(v, sig=5):
+    if v is None: return 'none'
+    try:
+        if math.isnan(v) or math.isinf(v): return 'undef'
+    except Exception: return str(v)
+    if abs(v) < 1e-11: return '0'
+    a = abs(v)
+    if a >= 1e6 or a < 1e-4:
+        return ('{0:.' + str(max(1, sig - 1)) + 'e}').format(v).replace('e+0', 'e').replace('e+', 'e').replace('e-0', 'e-')
+    s = ('{0:.' + str(max(0, min(5, sig - 1 - int(math.floor(math.log10(a)))))) + 'f}').format(v)
+    if '.' in s: s = s.rstrip('0').rstrip('.')
+    return '0' if s == '-0' else s
 
-    px = int(x)
-    py = int(y)
-    if px + pw > SCREEN_W - 4:
-        px = SCREEN_W - 4 - pw
-    if px < 4:
-        px = 4
-    if py + ph > SOFTKEY_Y - 2:
-        py = SOFTKEY_Y - 2 - ph
-    if py < HEADER_H + 2:
-        py = HEADER_H + 2
+def _draw_pack_missing(hdr, feature, th):
+    import fepop
+    fepop._draw_pack_missing(hdr, feature, th)
 
-    # Compute scroll window around sel_idx
-    sel = max(0, min(sel_idx, len(parsed) - 1))
-    top_idx = 0
-    if sel >= vis:
-        top_idx = sel - vis + 1
-    if top_idx + vis > len(parsed):
-        top_idx = max(0, len(parsed) - vis)
-
-    # Drop shadow + rounded card + border
-    fill_rrect(px + 2, py + 2, pw, ph, 6, theme.get('shadow', theme['border']))
-    fill_rrect(px, py, pw, ph, 6, theme['card_bg'])
-    draw_rrect(px, py, pw, ph, 6, theme['border'])
-
-    cy = py + pad_y
-    if title:
-        draw_text(px + pad_x, cy + 2, str(title), theme['muted'], 'sm', bold=True, max_w=pw - 2 * pad_x)
-        cy += hdr_h - 3
-        fill_rect(px + 6, cy, pw - 12, 1, theme['border'])
-        cy += 3
-
-    sb_pad = 6 if len(parsed) > vis else 0
-    for i in range(vis):
-        idx = top_idx + i
-        lbl, hnt, _ = parsed[idx]
-        ry = cy + i * row_h
-        is_sel = (idx == sel)
-        if is_sel:
-            fill_rrect(px + 4, ry, pw - 8 - sb_pad, row_h - 1, 4, theme['sel_bg'])
-        fg_c = theme['sel_fg'] if is_sel else theme['fg']
-        hnt_c = theme['accent_bg'] if is_sel else theme['muted']
-        # Numeric shortcut prefix (1..9, 0)
-        num_s = str((idx + 1) % 10) if idx < 10 else ''
-        nx = px + pad_x + 2
-        if num_s:
-            draw_text(nx, ry + 5, num_s, fg_c if is_sel else theme['accent'], 'sm', bold=True)
-            nx += 11
-        avail_w = pw - (nx - px) - pad_x - sb_pad
-        if hnt:
-            hw = text_width(hnt, 'sm')
-            draw_text(px + pw - pad_x - sb_pad, ry + 5, hnt, hnt_c, 'sm', align='right', max_w=avail_w // 2)
-            avail_w -= min(hw + 8, avail_w // 2 + 4)
-        draw_text(nx, ry + 3, lbl, fg_c, 'md', bold=is_sel, max_w=max(20, avail_w))
-
-    if len(parsed) > vis:
-        draw_scrollbar(px + pw - 5, cy, vis * row_h - 2, top_idx, vis, len(parsed), theme)
-
-    return (px, py, pw, ph)
-
-# ---------------------------------------------------------------------------
 # Key Normalization (TI-84 Evo / CE ti_system + sim/ti_system.py)
-# ---------------------------------------------------------------------------
 _STR_KEY_MAP = {
-    'return': 'enter', 'exe': 'enter', '\r': 'enter', '\n': 'enter',
-    'esc': 'clear', 'escape': 'clear', 'ac': 'clear',
-    'delete': 'del', 'backspace': 'del', 'bs': 'del', '\x08': 'del', '\x7f': 'del',
-    'y=': 'f1', 'window': 'f2', 'zoom': 'f3', 'trace': 'f4', 'graph': 'f5',
-    'second': '2nd', 'shift': '2nd',
-    'sto->': 'sto', 'store': 'sto',
-    'x_var': 'var_x', 'xt0n': 'var_x', 'x,t,theta,n': 'var_x',
-    'x2': 'sq', 'x^2': 'sq', 'square': 'sq',
-    '(-)': 'neg', 'chs': 'neg',
-    '(': 'lparen', ')': 'rparen', ',': 'comma',
-    'plus': '+', 'minus': '-', 'times': '*', 'mul': '*', 'div': '/', 'pow': '^',
-    'equal': '=', 'equals': '=', 'period': '.', 'dot': '.',
+    'return':'enter','exe':'enter','\r':'enter','\n':'enter',
+    'esc':'clear','escape':'clear','ac':'clear',
+    'delete':'del','backspace':'del','bs':'del','\x08':'del','\x7f':'del',
+    'y=':'f1','window':'f2','zoom':'f3','trace':'f4','graph':'f5',
+    'second':'2nd','shift':'2nd','sto->':'sto','store':'sto',
+    'x_var':'var_x','xt0n':'var_x','x,t,theta,n':'var_x',
+    'x2':'sq','x^2':'sq','square':'sq','(-)':'neg','chs':'neg',
+    '(':'lparen',')':'rparen',',':'comma',
+    'plus':'+','minus':'-','times':'*','mul':'*','div':'/','pow':'^',
+    'equal':'=','equals':'=','period':'.','dot':'.',
 }
-
 _INT_KEY_MAP = {
-    1: 'right', 2: 'left', 3: 'up', 4: 'down',
-    5: 'enter', 8: 'del', 9: 'clear', 10: 'del', 13: 'enter', 27: 'clear',
-    64: 'quit', 127: 'del',
-    137: 'f1', 138: 'f2', 139: 'f3', 140: 'f4', 141: 'f5',
-    142: 'mode', 143: 'math', 144: 'sto', 145: 'var_x',
-    146: '2nd', 147: 'alpha',
-    148: 'sin', 149: 'cos', 150: 'tan', 151: 'ln', 152: 'log',
-    153: 'sq', 154: 'sqrt', 155: 'neg', 156: 'ans', 157: 'entry', 158: 'on',
+    1:'right',2:'left',3:'up',4:'down',5:'enter',8:'del',9:'clear',10:'del',
+    13:'enter',27:'clear',64:'quit',127:'del',137:'f1',138:'f2',139:'f3',
+    140:'f4',141:'f5',142:'mode',143:'math',144:'sto',145:'var_x',146:'2nd',
+    147:'alpha',148:'sin',149:'cos',150:'tan',151:'ln',152:'log',153:'sq',
+    154:'sqrt',155:'neg',156:'ans',157:'entry',158:'on',
 }
 
 def normalize_key(raw):
